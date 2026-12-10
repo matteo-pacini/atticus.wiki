@@ -22,7 +22,7 @@ Run the following command to log into this server:
 
     atticus login local http://localhost:8080 eyJ...
 
-Documentations and guides:
+Documentation and guides:
 
     https://github.com/matteo-pacini/atticus/wiki
 
