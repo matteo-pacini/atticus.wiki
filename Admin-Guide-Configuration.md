@@ -1,0 +1,239 @@
+`atticusd` and `atticusadm` read one TOML file, `server.toml`.
+This page lists every setting it accepts.
+The file that `atticusd` writes on its first run (see the [Tutorial](Tutorial)) is a commented starting point with the recommended values.
+
+## Where the configuration comes from
+
+`atticusd` and `atticusadm` take the first of these that is present:
+
+1. The file given with `-f`/`--config`.
+2. The whole file, base64-encoded, in `ATTICUS_SERVER_CONFIG_BASE64`.
+3. `$XDG_CONFIG_HOME/atticus/server.toml` (by default `~/.config/atticus/server.toml`), or the deprecated `~/.config/attic/server.toml` if only that exists.
+
+If none exists and `atticusd` runs in the default `monolithic` mode, it creates a configuration at the XDG path, with SQLite and local storage under `~/.local/share/atticus` and a fresh RS256 key.
+Other modes, and `atticusadm`, fail instead.
+
+To check a configuration without starting the server:
+
+```console
+$ atticusd -f server.toml --mode check-config
+```
+
+It exits with an error if the configuration is invalid, and prints the same warnings as a normal start.
+It does not connect to the database or the storage.
+The [NixOS module](Admin-Guide-NixOS) runs this check when it builds the system.
+
+How keys are checked:
+
+- Keys are kebab-case, except `type` and the S3 credential keys `access_key_id` and `secret_access_key`.
+- An unknown top-level key is an error.
+- An unknown key inside a table (`[database]`, `[storage]`, `[chunking]`, `[compression]`, `[garbage-collection]`, `[jwt]`) is ignored with a warning: `warning: ignoring unknown key … in …; unknown keys will be rejected in a future version`.
+
+Required: the `[database]`, `[storage]` and `[chunking]` tables, and a JWT signing key in `[jwt.signing]` or the environment.
+Everything else has a default.
+
+## Listening and endpoints
+
+```toml
+listen = "[::]:8080"
+allowed-hosts = ["cache.example.com"]
+api-endpoint = "https://cache.example.com/"
+#substituter-endpoint = "https://cdn.example.com/"
+```
+
+| Key | Default | Meaning |
+|---|---|---|
+| `listen` | `"[::]:8080"` | Socket address to listen on. `atticusd -l`/`--listen` overrides it. |
+| `allowed-hosts` | `[]` | Accepted `Host` headers. Requests with any other `Host` are rejected. An empty list accepts every host. The match is exact, so include the port if clients send one (`"localhost:8080"`). |
+| `api-endpoint` | unset | The public URL of the API, which the server gives to clients. A trailing `/` is added if missing. |
+| `substituter-endpoint` | `api-endpoint` | The public base URL of the binary caches, if it differs from the API, for example behind a CDN. A trailing `/` is added if missing. |
+
+Set `allowed-hosts` and `api-endpoint` in production.
+Without `api-endpoint`, the server builds the endpoints it advertises from the request's `Host` header, and uses `https` only when the request carries `X-Forwarded-Proto: https`; both headers come from the client.
+See [Reverse proxy and TLS](Admin-Guide-Reverse-Proxy).
+
+## Database
+
+```toml
+[database]
+url = "postgresql://atticus@db.example.com/atticus"
+#heartbeat = false
+```
+
+| Key | Default | Meaning |
+|---|---|---|
+| `url` | (required) | Connection URL: `sqlite:///path/to/server.db?mode=rwc` or `postgresql://…`. If omitted, it is read from `ATTICUS_SERVER_DATABASE_URL`. |
+| `heartbeat` | `false` | Send a heartbeat query every minute. |
+
+The `[database]` table must be present even when the URL comes from the environment.
+PostgreSQL is recommended for production.
+For TLS to a remote PostgreSQL, see [Reverse proxy and TLS](Admin-Guide-Reverse-Proxy#remote-postgresql).
+
+## Storage
+
+Local storage:
+
+```toml
+[storage]
+type = "local"
+path = "/var/lib/atticus/storage"
+```
+
+S3 or an S3-compatible service (MinIO, Garage, Cloudflare R2, Backblaze B2):
+
+```toml
+[storage]
+type = "s3"
+region = "us-east-1"
+bucket = "atticus"
+endpoint = "https://s3.example.com"
+
+[storage.credentials]
+access_key_id = "…"
+secret_access_key = "…"
+```
+
+| Key | Applies to | Meaning |
+|---|---|---|
+| `type` | both | `"local"` or `"s3"` (required). |
+| `path` | local | Directory that holds all files (required). |
+| `region` | s3 | Region (required). |
+| `bucket` | s3 | Bucket name (required). |
+| `endpoint` | s3 | Custom endpoint, for S3-compatible services. Unset means AWS. |
+| `credentials.access_key_id`, `credentials.secret_access_key` | s3 | If `[storage.credentials]` is omitted, the AWS SDK's default credential chain is used, for example `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`. |
+
+## Chunking
+
+The table is required and has no defaults.
+These are the recommended values, which the first-run configuration writes:
+
+```toml
+[chunking]
+nar-size-threshold = 65536 # 64 KiB
+min-size = 16384           # 16 KiB
+avg-size = 65536           # 64 KiB
+max-size = 262144          # 256 KiB
+```
+
+| Key | Meaning |
+|---|---|
+| `nar-size-threshold` | NARs of at least this many bytes are chunked. `0` disables chunking for new uploads; `1` chunks every NAR. |
+| `min-size` | Preferred minimum chunk size, in bytes. |
+| `avg-size` | Preferred average chunk size, in bytes. |
+| `max-size` | Preferred maximum chunk size, in bytes. |
+
+Changing these values on a server with data lowers deduplication for a while, because new chunk boundaries no longer match the stored chunks.
+See [Chunking](Admin-Guide-Chunking).
+
+## Compression
+
+```toml
+[compression]
+type = "zstd"
+#level = 8
+```
+
+| Key | Default | Meaning |
+|---|---|---|
+| `type` | `"zstd"` | `"none"`, `"zstd"`, `"xz"` or `"brotli"`. Required if the table is present. |
+| `level` | per type | Compression level. Unset means 8 for zstd, 2 for xz and 5 for brotli. |
+
+Without a `[compression]` table, the server uses zstd.
+Compression applies to newly uploaded data; stored objects keep the compression they were written with.
+Use zstd; brotli is being deprecated *(pending)*, see the brotli entry in [Differences from Attic](Differences-from-Attic).
+
+## Garbage collection
+
+```toml
+[garbage-collection]
+interval = "12 hours"
+#default-retention-period = "6 months"
+```
+
+| Key | Default | Meaning |
+|---|---|---|
+| `interval` | `"12 hours"` | How often garbage collection runs. `"0s"` disables the periodic run. |
+| `default-retention-period` | `"0s"` | Objects neither created nor accessed for this long are collected, in caches without their own period. `"0s"` disables time-based collection by default. |
+
+Durations take forms such as `"1 day"`, `"6 months"` or `"1y"`.
+A cache can set its own period with `atticus cache configure <cache> --retention-period <period>`, or return to the default with `--reset-retention-period`.
+To run garbage collection once and exit, use `atticusd --mode garbage-collector-once`.
+In a split deployment, run exactly one `atticusd --mode garbage-collector`.
+
+## JWT signing
+
+Access tokens are JWTs signed by the server.
+
+```toml
+[jwt]
+#token-bound-issuer = "some-issuer"
+#token-bound-audiences = ["some-audience"]
+
+[jwt.signing]
+token-rs256-secret-base64 = "…"
+```
+
+`[jwt.signing]` takes exactly one of:
+
+| Key | Meaning |
+|---|---|
+| `token-rs256-secret-base64` | Base64 of an RSA private key in PEM PKCS#1 form. Signs and verifies tokens. |
+| `token-rs256-pubkey-base64` | Base64 of an RSA public key in PEM PKCS#1 form. Verifies tokens only, so `atticusadm make-token` cannot sign with it. |
+| `token-hs256-secret-base64` | Base64 of an HMAC secret. Signs and verifies tokens. |
+
+Generate an RS256 key with:
+
+```console
+$ openssl genrsa -traditional 4096 | base64 -w0
+```
+
+Or an HS256 secret with `openssl rand -base64 32`.
+
+If `[jwt.signing]` is absent, the key is read from the environment, trying `ATTICUS_SERVER_TOKEN_RS256_PUBKEY_BASE64`, then `ATTICUS_SERVER_TOKEN_RS256_SECRET_BASE64`, then `ATTICUS_SERVER_TOKEN_HS256_SECRET_BASE64`, and using the first one that is set.
+The `[jwt]` table itself can then be omitted.
+With no key anywhere, the server stops with an error that lists these options.
+
+Key strength:
+
+- RS256 keys shorter than 1024 bits are refused.
+  Keys of 1024 to 2047 bits work with a warning that they are insecure and will be refused in a future version; keys of 2048 to 3071 bits work with a warning to use at least 3072 bits.
+- HS256 secrets shorter than 32 bytes, not counting trailing zero bytes, work with a warning that they will be refused in a future version.
+  An empty secret is refused.
+
+Replacing the key invalidates every token signed with the old one.
+
+`token-bound-issuer` and `token-bound-audiences` make the server require a matching `iss` claim, and an `aud` claim with one of the listed values.
+Changing anything in `[jwt]` can invalidate existing tokens.
+
+An old-style top-level `token-hs256-secret-base64` is an error that tells you to move it into `[jwt.signing]`.
+
+## Other settings
+
+```toml
+#max-nar-info-size = 1048576
+#soft-delete-caches = false
+#require-proof-of-possession = true
+```
+
+| Key | Default | Meaning |
+|---|---|---|
+| `max-nar-info-size` | `1048576` (1 MiB) | Maximum size, in bytes, of the path information a client sends with an upload. It does not limit the size of the NAR itself. |
+| `soft-delete-caches` | `false` | Mark destroyed caches as deleted instead of removing them. A soft-deleted cache's name cannot be reused while its records remain. |
+| `require-proof-of-possession` | `true` | Make a client upload a NAR in full even if the server already has it. With `false`, knowing the NAR hash is enough to add an existing NAR to a cache. See [FAQs](FAQs). |
+
+## Environment variables
+
+| Variable | Used when | Content |
+|---|---|---|
+| `ATTICUS_SERVER_CONFIG_BASE64` | no `-f` is given | The whole `server.toml`, base64-encoded. |
+| `ATTICUS_SERVER_DATABASE_URL` | `[database] url` is not set | The database URL. |
+| `ATTICUS_SERVER_TOKEN_RS256_PUBKEY_BASE64` | `[jwt.signing]` is not set | As `token-rs256-pubkey-base64`. |
+| `ATTICUS_SERVER_TOKEN_RS256_SECRET_BASE64` | `[jwt.signing]` is not set | As `token-rs256-secret-base64`. |
+| `ATTICUS_SERVER_TOKEN_HS256_SECRET_BASE64` | `[jwt.signing]` is not set | As `token-hs256-secret-base64`. |
+| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | S3 storage without `[storage.credentials]` (one source of the AWS default chain) | S3 credentials. |
+
+An empty `TOKEN_*` variable counts as unset; an empty `CONFIG_BASE64` or `DATABASE_URL` counts as set.
+
+Compatibility note: each `ATTICUS_SERVER_*` variable above also has a deprecated `ATTIC_SERVER_*` name from Attic.
+The old name still works, with a warning on stderr, and is ignored (also with a warning) when the new one is set.
+See [Migrating from Attic](Migrating-from-Attic#server-environment-variables).

@@ -1,0 +1,106 @@
+Atticus is a fork of [Attic](https://github.com/zhaofengli/attic).
+It speaks the same protocol, so Atticus clients work with Attic servers and Attic clients work with Atticus servers.
+
+This page summarises, by theme, what Atticus does differently from Attic and why.
+For the steps to move an existing setup over, see [Migrating from Attic](Migrating-from-Attic).
+Entries marked *(pending)* are not merged yet; see [Pending](#pending) at the end.
+
+## Naming and compatibility
+
+The programs are called `atticus` (client), `atticusd` (server) and `atticusadm` (admin tool), so the fork can be told apart from Attic.
+Configuration paths, environment variables, flake attributes and NixOS options have new names too, but the old ones keep working with a deprecation warning, so existing setups can migrate at their own pace.
+The binaries are the exception: the old names are no longer installed.
+
+What other software depends on is unchanged on purpose: the API, the HTTP headers and the token format.
+Existing tokens stay valid, and Atticus and Attic clients and servers can be mixed freely.
+
+The database is upgraded in place: Atticus adds to Attic's schema and keeps all existing data.
+The upgrade is one-way, though.
+Once Atticus has upgraded a database, Attic can no longer run its own database migrations on it, so an Attic server in its default mode fails to start.
+Back up the database before switching if you may want to go back.
+
+## Security and cryptography
+
+- Every client build, including the client-only package, offers a post-quantum hybrid key exchange first on HTTPS connections; in Attic, only the combined package did.
+  The server offers it too on TLS connections to PostgreSQL.
+- The main TLS library is updated to fix several security advisories.
+- The client trusts the same CA bundle as Nix when `NIX_SSL_CERT_FILE` is set, and refuses to connect if that bundle is unusable rather than falling back to the system store.
+- Weak token-signing keys are flagged: RS256 keys shorter than 1024 bits are refused, RS256 keys shorter than 3072 bits and HS256 secrets shorter than 32 bytes produce a warning, and an empty HS256 secret is refused instead of being used to sign tokens.
+  See [JWT signing](Admin-Guide-Configuration#jwt-signing).
+- Cache signing keys are kept out of debug output and wiped from memory when no longer needed.
+- New tokens record when they were issued, in preparation for token revocation.
+- A client without pull permission on a private cache gets the same answer whether or not a store path, or the cache itself, exists, so it can no longer probe which paths the cache holds.
+  In Attic it got `401` for a path the cache held and `404` for one it did not. *(pending)*
+- The server rejects uploads whose path information would corrupt the narinfo it serves, such as a store path, deriver or reference containing a newline or another control character, or a store path that does not match the hash being uploaded.
+  In Attic these fields were stored unchecked and written verbatim into the signed narinfo. Pushes from `atticus push` are unaffected. *(pending)*
+
+## Configuration
+
+Atticus checks configuration files more strictly than Attic, so a mistake shows up when the file is loaded instead of as a setting that silently has no effect.
+The client and the server follow the same rule:
+
+- A value that cannot work is an error: a wrong type or value, or a missing required setting.
+  For example, a client server entry whose token has the wrong type is refused, where Attic loaded it as an unauthenticated server.
+  A server with no token-signing key or database URL, in the file or the environment, stops with a configuration error instead of crashing.
+- A key that Atticus does not recognise, such as a misspelt one, is ignored with a warning that names the key and the file, and loading continues.
+  A future version will refuse such keys.
+  This covers the client's whole file and the server's nested sections; unknown top-level server keys were already refused, and still are.
+
+The server's `api-endpoint` and `substituter-endpoint` get a trailing slash if they lack one, so an endpoint written without it no longer produces broken URLs.
+
+## Storage and garbage collection
+
+- **brotli compression is deprecated.** *(pending)*
+  Joined brotli streams are not valid brotli, so in Attic a NAR stored as several brotli chunks could not be fetched by Nix.
+  With brotli, Atticus no longer chunks new uploads, serves NARs that were already stored as several brotli chunks uncompressed so Nix can fetch them, and warns at startup.
+  A future version will refuse brotli; use zstd.
+- **Very large retention periods keep everything.** *(pending)*
+  In Attic, a `default-retention-period` of about 68 years or more overflowed, and garbage collection then deleted every object in caches without their own period.
+  In Atticus, any period means "keep objects for that long".
+- The S3 backend no longer probes EC2 instance metadata, which slowed startup and cross-region downloads off EC2.
+  Set `region` in the S3 configuration, as before.
+
+## Performance and reliability
+
+- Garbage collection and deduplication use database indexes that Attic lacks, so they stay fast on large caches.
+  On PostgreSQL, writes are blocked while the indexes are built, which can take a while on a large cache.
+- Downloads no longer write to the database every time; an object's last-access time is updated at most once a minute, which is plenty for retention periods measured in days.
+  This removes download stalls on SQLite.
+- The server no longer hits intermittent "database is locked" errors on SQLite at startup.
+- PostgreSQL peer authentication works again for database URLs without a user name.
+- The server recognises HTTPS behind reverse proxies that send the forwarded protocol in upper case.
+
+## Client behaviour
+
+- Server endpoints with a path prefix, such as `https://example.com/cache`, work, with or without a trailing slash.
+- `atticus cache configure` leaves a cache's retention period alone unless you ask to change it with `--retention-period` or `--reset-retention-period`, and only those flags need the retention permission.
+  In Attic, any change, such as `--public`, reset a custom retention period to the global default.
+- `atticus login` and `atticus use` can no longer leave the netrc file empty.
+
+## NixOS
+
+The module is `services.atticusd`, and the old `services.atticd` options and module paths still work with a warning.
+The systemd unit, state directory, user and group keep the `atticd` name, because they hold existing data.
+The admin wrapper `atticusd-atticusadm` runs with the service's user and state directory, so it can open the server's database.
+With a local PostgreSQL database, the server starts only once its database user and database exist, so the first boot no longer fails and restarts.
+Atticus warns that a Nix path literal for `environmentFile` (or the old `credentialsFile`) is deprecated, because inside a flake it points into the world-readable Nix store; Attic accepts it silently. *(pending #53)*
+
+## Platforms and building
+
+Atticus supports Linux on x86_64 and aarch64, and macOS on aarch64.
+riscv64 Linux packages are also provided cross-compiled from x86_64 Linux, since there is no hosted riscv64 builder or binary cache, so a native build would bootstrap the whole toolchain.
+wasm32 and Intel macOS are no longer supported: nothing used the former, and nixpkgs has stopped building packages for the latter.
+
+Atticus declares a minimum supported Rust version, the one shipped by the stable nixpkgs release it is tested against.
+Building with an older toolchain fails early with a clear error, instead of with confusing compile errors.
+The flake's option to build with a custom Rust toolchain works, including for the static and cross-compiled packages.
+
+## Pending
+
+Entries marked *(pending)* or *(pending #N)* describe fixes that are finished and tested but not yet merged into Atticus.
+The *(pending)* marks are removed when their pull requests merge.
+Details may change slightly in review.
+
+---
+
+For the individual changes, see the [repository history](https://github.com/matteo-pacini/atticus/commits/main).

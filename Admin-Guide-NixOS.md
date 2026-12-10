@@ -1,0 +1,130 @@
+Atticus provides [a NixOS module](https://github.com/matteo-pacini/atticus/blob/main/nixos/atticusd.nix) that deploys the Atticus server on a NixOS machine.
+
+## Prerequisites
+
+1. A machine running NixOS
+1. _(Optional)_ A dedicated bucket on S3 or an S3-compatible storage service
+    - You can either [set up MinIO](https://search.nixos.org/options?query=services.minio) or use a hosted service like [Backblaze B2](https://www.backblaze.com/b2/docs) or [Cloudflare R2](https://developers.cloudflare.com/r2).
+1. _(Optional)_ A PostgreSQL database
+
+Without them, the module uses SQLite at `/var/lib/atticd/server.db` and local storage in `/var/lib/atticd/storage`.
+
+## Generating the Credentials File
+
+Generate the RS256 JWT secret with the `openssl` utility:
+
+```bash
+nix run nixpkgs#openssl -- genrsa -traditional 4096 | base64 -w0
+```
+
+Create a file on the server containing the following contents:
+
+```
+ATTICUS_SERVER_TOKEN_RS256_SECRET_BASE64="output from above"
+```
+
+Ensure the file is only accessible by root, and keep it out of the Nix store: the module refuses an `environmentFile` that is a store path.
+Set `services.atticusd.environmentFile` to the file's quoted absolute path, such as `"/etc/atticusd.env"`.
+A Nix path literal such as `./atticusd.env` is deprecated and will be rejected in a future release: inside a flake, it points into the flake's copy in the world-readable Nix store. *(pending #53)*
+The file is loaded as the service's systemd `EnvironmentFile`, so it can also hold other variables, such as `ATTICUS_SERVER_DATABASE_URL` or `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` for S3.
+See [Environment variables](Admin-Guide-Configuration#environment-variables).
+
+The older `ATTIC_SERVER_*` variable names are still accepted but deprecated: `atticusd` prints a deprecation warning when it reads one.
+
+## Importing the Module
+
+You can import the module in one of two ways:
+
+- Ad-hoc: Import the `nixos/atticusd.nix` from [the repository](https://github.com/matteo-pacini/atticus).
+- Flakes: Add `github:matteo-pacini/atticus` as an input, then import `atticus.nixosModules.atticusd`.
+
+Importing `nixosModules.atticusd` (or the deprecated `nixosModules.atticd`, or `nixos/atticusd.nix` by path) disables the `services.atticd` module that ships with nixpkgs.
+You cannot use both.
+Existing `services.atticd.*` settings are redirected to `services.atticusd.*` with a rename warning.
+To keep using nixpkgs' own module instead, do not import this module.
+Applying this flake's overlay together with nixpkgs' module is unsupported: its `attic-server` no longer has `bin/atticadm`, so nixpkgs' `atticd-atticadm` breaks.
+
+## Configuration
+
+> Note: These options are subject to change.
+
+```nix
+{
+  services.atticusd = {
+    enable = true;
+
+    # Replace with absolute path to your environment file
+    environmentFile = "/etc/atticusd.env";
+
+    settings = {
+      listen = "127.0.0.1:8080";
+
+      # The public URL and host name, as clients reach the server
+      api-endpoint = "https://cache.example.com/";
+      allowed-hosts = [ "cache.example.com" ];
+
+      # The signing key comes from the environment file
+      jwt = { };
+
+      # Data chunking (required)
+      #
+      # Warning: If you change any of the values here, it will be
+      # difficult to reuse existing chunks for newly-uploaded NARs
+      # since the cutpoints will be different. As a result, the
+      # deduplication ratio will suffer for a while after the change.
+      chunking = {
+        # The minimum NAR size to trigger chunking
+        #
+        # If 0, chunking is disabled entirely for newly-uploaded NARs.
+        # If 1, all NARs are chunked.
+        nar-size-threshold = 64 * 1024; # 64 KiB
+
+        # The preferred minimum size of a chunk, in bytes
+        min-size = 16 * 1024; # 16 KiB
+
+        # The preferred average size of a chunk, in bytes
+        avg-size = 64 * 1024; # 64 KiB
+
+        # The preferred maximum size of a chunk, in bytes
+        max-size = 256 * 1024; # 256 KiB
+      };
+    };
+  };
+}
+```
+
+`settings` is written to `server.toml` as is; every key is described in [Server configuration](Admin-Guide-Configuration).
+The module only fills in `database.url` and `storage`, with the defaults above.
+It does not provide `chunking`, which the server requires, so always set it.
+The module checks the generated file with `atticusd --mode check-config` when the system is built, so a missing `chunking` table or a misspelt top-level key fails the build rather than the service.
+
+Set `api-endpoint` to the public HTTPS URL and `allowed-hosts` to its host name.
+Without them, the server trusts the client's `Host` and `X-Forwarded-Proto` headers to build the URLs it hands out.
+
+After the new configuration is deployed, the Atticus server listens on port 8080 of the loopback interface.
+It's highly recommended to place it behind a reverse proxy like NGINX to provide HTTPS: see [Reverse proxy and TLS](Admin-Guide-Reverse-Proxy) for a complete NGINX configuration.
+
+Other options of `services.atticusd`:
+
+| Option | Default | Meaning |
+|---|---|---|
+| `mode` | `"monolithic"` | `"monolithic"`, `"api-server"` or `"garbage-collector"`. See [Server modes](Admin-Guide#server-modes). |
+| `package` | `pkgs.atticus-server` | The server package. |
+| `configFile` | generated from `settings` | Use an existing `server.toml` instead. |
+| `user`, `group` | `"atticd"` | The account the service runs as. |
+
+With a PostgreSQL database on the same machine (a `postgresql://` URL naming `localhost`, `127.0.0.1` or `/run/postgresql`, with `services.postgresql.enable`), the service starts only after PostgreSQL has created its users and databases.
+
+## Operations
+
+The NixOS module installs the `atticusd-atticusadm` wrapper, which runs the `atticusadm` command as the service's user (`atticd` by default), with the service's configuration and environment file.
+Use this command to [generate new tokens](CLI-atticusadm#atticusadm-make-token) to be distributed to users, for example:
+
+```bash
+sudo atticusd-atticusadm make-token --sub alice --validity '3 months' --pull 'alice-*' --push 'alice-*'
+```
+
+The `atticd-atticadm` wrapper is still installed, but it is deprecated: it prints a warning and runs `atticusd-atticusadm`.
+
+The service keeps the `atticd` names, so existing deployments keep their data: the systemd unit is `atticd.service`, it runs as the `atticd` user and group, and its default state lives in `/var/lib/atticd`.
+Use `systemctl status atticd` and `journalctl -u atticd` to inspect it.

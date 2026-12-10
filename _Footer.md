@@ -1,0 +1,1 @@
+Atticus is a fork of [Attic](https://github.com/zhaofengli/attic). Licensed under Apache-2.0. These docs track `main`; report problems in the [issue tracker](https://github.com/matteo-pacini/atticus/issues).

@@ -1,0 +1,201 @@
+## Logging in
+
+You should have received an `atticus login` command from an admin like the following:
+
+```
+atticus login central https://atticus.domain.tld/ eyJ...
+```
+
+The `atticus` client can work with multiple servers at the same time.
+To select the `foo` cache from server `central`, use one of the following:
+
+- `foo`, if the `central` server is configured as the default
+- `central:foo`
+
+To configure the default server, set `default-server` in `~/.config/atticus/config.toml`.
+If that file does not exist but `~/.config/attic/config.toml` does, `atticus` reads the latter, prints a deprecation warning, and writes any changes back to it (see [Migrating from Attic](Migrating-from-Attic)).
+
+Use `NIX_SSL_CERT_FILE` to select a PEM CA bundle for HTTPS, overriding the
+default trust roots and `SSL_CERT_FILE`.
+When it is set and non-empty, `atticus` trusts only the certificates in that bundle.
+If the file cannot be read, contains no certificates, or contains an invalid certificate, `atticus` fails with an error and does not fall back to other roots.
+An empty value is treated as unset.
+
+When `NIX_SSL_CERT_FILE` is unset, `atticus` uses the operating system's trust roots:
+
+- On Linux, the files named by `SSL_CERT_FILE` or `SSL_CERT_DIR`, or else the system bundle. On NixOS, that bundle follows `security.pki`.
+- On macOS, the Keychain.
+
+On macOS, Nix's shell profile and nix-darwin set `NIX_SSL_CERT_FILE`, so `atticus` uses the same bundle as `nix` rather than the Keychain.
+A CA that exists only in the Keychain, such as one installed by MDM, must be added to that bundle, for example with nix-darwin's `security.pki.certificateFiles`.
+
+`atticus` does not read the `ssl-cert-file` setting from `nix.conf`.
+`NIX_SSL_CERT_FILE` affects only the `atticus` client, not `atticusd`.
+
+## Enabling a cache
+
+To configure Nix to automatically use cache `foo`:
+
+```
+atticus use foo
+```
+
+This adds the cache's substituter URL and public key to your `~/.config/nix/nix.conf`.
+If the server entry has a token, `atticus use` also writes it to `~/.config/nix/netrc` and sets `netrc-file` in `nix.conf`, so Nix can pull from a private cache.
+
+If you wish to configure Nix manually, you can view the binary cache endpoint and the cache public key:
+
+```console
+$ atticus cache info foo
+               Public: true
+           Public Key: foo:WcnO6s4aVkB6CKRaPPpKvHLZykWXASV6c+/Ssg8uQEY=
+Binary Cache Endpoint: https://atticus.domain.tld/foo
+         API Endpoint: https://atticus.domain.tld/
+      Store Directory: /nix/store
+             Priority: 41
+  Upstream Cache Keys: ["cache.nixos.org-1"]
+     Retention Period: Global Default
+```
+
+See [Using a cache without the CLI](#using-a-cache-without-the-cli) for what to put where.
+
+## Disabling a cache
+
+To configure Nix to no longer use a cache, remove the corresponding entries from the list of `substituters` and `trusted-public-keys` in `~/.config/nix/nix.conf`.
+
+## Pushing to the cache
+
+To push a store path, with its closure, to cache `foo`:
+
+```bash
+atticus push foo /nix/store/...
+```
+
+Other examples include:
+
+```bash
+atticus push foo ./result
+atticus push foo /run/current-system
+```
+
+Useful options:
+
+- `--stdin` reads the paths to push from standard input, one per line, instead of from the arguments.
+- `--no-closure` pushes only the given paths, not their dependencies.
+- `--ignore-upstream-cache-filter` also pushes paths signed by the cache's upstream keys (by default `cache.nixos.org-1`), which are otherwise skipped.
+- `-j`/`--jobs` sets the number of parallel uploads (default 5).
+
+To push every new path as it appears in the local Nix store, keep this running:
+
+```bash
+atticus watch-store foo
+```
+
+It accepts `--ignore-upstream-cache-filter` and `-j` too.
+The [`atticus` CLI reference](CLI-atticus) lists every command and flag.
+
+## Using a cache without the CLI
+
+Nix itself does not need the `atticus` client to pull from an Atticus cache.
+Every cache is an ordinary Nix binary cache at `<server>/<cache>`, for example `https://atticus.domain.tld/foo`, and its narinfos are signed with a per-cache key that the server keeps.
+You only need two values, both shown by `atticus cache info` (or given to you by the cache's admin):
+
+- the **substituter URL**, the "Binary Cache Endpoint";
+- the **public key**, such as `foo:WcnO6s4aVkB6CKRaPPpKvHLZykWXASV6c+/Ssg8uQEY=`.
+
+> Adding a public key to `trusted-public-keys` means Nix will install anything signed with that key, without building it.
+> Only trust a cache whose operator you trust, and whose server you trust to keep the signing key safe.
+
+### On NixOS
+
+Add the cache next to the defaults in your system configuration:
+
+```nix
+{
+  nix.settings = {
+    substituters = [
+      "https://atticus.domain.tld/foo"
+    ];
+    trusted-public-keys = [
+      "foo:WcnO6s4aVkB6CKRaPPpKvHLZykWXASV6c+/Ssg8uQEY="
+    ];
+  };
+}
+```
+
+On NixOS, `nix.settings.substituters` is merged with the default `https://cache.nixos.org/`, so this adds the cache rather than replacing cache.nixos.org.
+To use only your cache, set the list with `lib.mkForce`.
+
+### Other systems
+
+Edit `/etc/nix/nix.conf` as root, then restart the Nix daemon:
+
+```
+extra-substituters = https://atticus.domain.tld/foo
+extra-trusted-public-keys = foo:WcnO6s4aVkB6CKRaPPpKvHLZykWXASV6c+/Ssg8uQEY=
+```
+
+Settings in a user's `~/.config/nix/nix.conf` (which `atticus use` writes) apply to that user's commands, but a multi-user Nix daemon only accepts a substituter from an untrusted user if it is listed in the system's `trusted-substituters`, or if the user is in `trusted-users`.
+
+### In a flake
+
+A flake can suggest the cache to whoever uses it:
+
+```nix
+{
+  nixConfig = {
+    extra-substituters = [ "https://atticus.domain.tld/foo" ];
+    extra-trusted-public-keys = [ "foo:WcnO6s4aVkB6CKRaPPpKvHLZykWXASV6c+/Ssg8uQEY=" ];
+  };
+
+  outputs = { ... }: { };
+}
+```
+
+Nix asks before applying these settings, unless `accept-flake-config` is set; as above, an untrusted user's settings only take effect for substituters the daemon already trusts.
+
+### Private caches
+
+A private cache needs a token with pull permission.
+Nix sends it from a netrc file, as the password; the user name is ignored.
+Put a line like this in the file named by `netrc-file` in `nix.conf`:
+
+```
+machine atticus.domain.tld password eyJ...
+```
+
+With a multi-user daemon, the daemon reads the netrc file, so set `netrc-file` in the system `nix.conf` to a file root can read.
+
+### Priority
+
+When several caches have a path, Nix uses the one with the lowest priority number.
+An Atticus cache advertises its priority in `/<cache>/nix-cache-info`: 41 by default, just after cache.nixos.org's 40, so Nix still prefers cache.nixos.org.
+Change it with `atticus cache configure foo --priority N`, or override it on the client by adding `?priority=N` to the substituter URL.
+
+### Checking a cache
+
+Check that the cache answers:
+
+```console
+$ curl https://atticus.domain.tld/foo/nix-cache-info
+WantMassQuery: 1
+StoreDir: /nix/store
+Priority: 41
+```
+
+To see whether a store path is in the cache, fetch its narinfo, named after the hash part of the store path:
+
+```console
+$ curl https://atticus.domain.tld/foo/r5d7217c0rjd5iiz1g2nhvd15frck9x2.narinfo
+```
+
+A signed narinfo ends with a `Sig: foo:…` line.
+For a private cache, add `--netrc-file` or `-H 'Authorization: Bearer eyJ...'` to the `curl` commands.
+
+Nix can do the same check, and `--sigs` shows the signatures it finds:
+
+```console
+$ nix path-info --sigs --store https://atticus.domain.tld/foo /nix/store/r5d7217c0rjd5iiz1g2nhvd15frck9x2-atticus-0.1.0
+```
+
+Adapted from the NixOS Wiki: [Binary Cache](https://wiki.nixos.org/wiki/Binary_Cache) ([MIT License](https://github.com/NixOS/nixos-wiki-infra/blob/main/LICENSE.md)).
