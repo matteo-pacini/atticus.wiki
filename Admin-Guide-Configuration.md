@@ -13,6 +13,17 @@ The file that `atticusd` writes on its first run (see the [Tutorial](Tutorial)) 
 If none exists and `atticusd` runs in the default `monolithic` mode, it creates a configuration at the XDG path, with SQLite and local storage under `~/.local/share/atticus` and a fresh RS256 key.
 Other modes, and `atticusadm`, fail instead.
 
+The configuration written on the first run is created with mode 0600, because it holds the token-signing key.
+`atticusd` and `atticusadm` print a warning when they load a configuration file that holds a secret (a JWT signing secret, `secret_access_key`, or a database URL with a password) and that other users can read.
+They do not change the file. To fix it:
+
+```console
+$ chmod 600 ~/.config/atticus/server.toml
+```
+
+Configurations written by earlier versions were readable by every local user.
+If other users could log into that machine, also consider rotating the signing key: replacing it invalidates every token issued so far.
+
 To check a configuration without starting the server:
 
 ```console

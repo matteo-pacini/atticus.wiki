@@ -54,9 +54,10 @@ The server's `api-endpoint` and `substituter-endpoint` get a trailing slash if t
   Joined brotli streams are not valid brotli, so in Attic a NAR stored as several brotli chunks could not be fetched by Nix.
   With brotli, Atticus no longer chunks new uploads, serves NARs that were already stored as several brotli chunks uncompressed so Nix can fetch them, and warns at startup.
   A future version will refuse brotli; use zstd.
-- **Very large retention periods keep everything.** *(pending)*
+- **Very large retention periods keep everything.**
   In Attic, a `default-retention-period` of about 68 years or more overflowed, and garbage collection then deleted every object in caches without their own period.
-  In Atticus, any period means "keep objects for that long".
+  Exactly 2³² seconds silently turned garbage collection off.
+  In Atticus, any period means "keep objects for that long"; a period too large to represent keeps everything.
 - The S3 backend no longer probes EC2 instance metadata for the region, which slowed startup and cross-region downloads off EC2.
   Set `region` in the S3 configuration, as before.
   Instance-role credentials still work: without `[storage.credentials]`, the metadata service remains the last source of the AWS credential chain.
