@@ -76,6 +76,7 @@ The server's `api-endpoint` and `substituter-endpoint` get a trailing slash if t
 - `atticus cache configure` leaves a cache's retention period alone unless you ask to change it with `--retention-period` or `--reset-retention-period`, and only those flags need the retention permission.
   In Attic, any change, such as `--public`, reset a custom retention period to the global default.
 - `atticus login` and `atticus use` can no longer leave the netrc file empty.
+- **Nix 2.35 as root.** When the atticus client runs as root and opens the local store directly, it enters a private mount namespace first, as the `nix` CLI does. Nix 2.35 refuses to make a read-only `/nix/store` writable otherwise, so upstream attic fails as root on NixOS with Nix 2.35.
 
 ## NixOS
 
