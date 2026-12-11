@@ -40,6 +40,6 @@ To scale out, run `db-migrations` on each upgrade, any number of `api-server` in
 
 - Put `atticusd` behind HTTPS, and set `allowed-hosts` and `api-endpoint` ([Reverse proxy and TLS](Admin-Guide-Reverse-Proxy)).
 - Use PostgreSQL, and back it up: the cache signing keys live in the database.
-- Use an RS256 key of at least 3072 bits, kept out of the Nix store and out of version control ([JWT signing](Admin-Guide-Configuration#jwt-signing)).
+- Use an HS256 secret of at least 32 random bytes (or, for split issuer/verifier setups, an RS256 key of at least 3072 bits), kept out of the Nix store and out of version control ([JWT signing](Admin-Guide-Configuration#jwt-signing)).
 - Set a garbage-collection policy ([Garbage collection](Admin-Guide-Configuration#garbage-collection)).
 - Validate the configuration with `atticusd --mode check-config` before deploying.

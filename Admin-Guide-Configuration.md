@@ -10,7 +10,8 @@ The file that `atticusd` writes on its first run (see the [Tutorial](Tutorial)) 
 2. The whole file, base64-encoded, in `ATTICUS_SERVER_CONFIG_BASE64`.
 3. `$XDG_CONFIG_HOME/atticus/server.toml` (by default `~/.config/atticus/server.toml`), or the deprecated `~/.config/attic/server.toml` if only that exists.
 
-If none exists and `atticusd` runs in the default `monolithic` mode, it creates a configuration at the XDG path, with SQLite and local storage under `~/.local/share/atticus` and a fresh RS256 key.
+If none exists and `atticusd` runs in the default `monolithic` mode, it creates a configuration at the XDG path, with SQLite and local storage under `~/.local/share/atticus` and a fresh 32-byte HS256 secret.
+An existing configuration is never rewritten, so one created by an older version keeps its RS256 key.
 Other modes, and `atticusadm`, fail instead.
 
 The configuration written on the first run is created with mode 0600, because it holds the token-signing key.
@@ -79,6 +80,45 @@ url = "postgresql://atticus@db.example.com/atticus"
 The `[database]` table must be present even when the URL comes from the environment.
 PostgreSQL is recommended for production.
 For TLS to a remote PostgreSQL, see [Reverse proxy and TLS](Admin-Guide-Reverse-Proxy#remote-postgresql).
+
+### Database TLS
+
+When `[database] url` points at PostgreSQL over TCP, set `sslmode=verify-full`:
+
+    url = "postgresql://atticus@db.example.com/atticus?sslmode=verify-full"
+
+If the server's certificate is issued by a private CA, also pass that CA:
+
+    url = "postgresql://atticus@db.example.com/atticus?sslmode=verify-full&sslrootcert=/etc/atticus/db-ca.pem"
+
+Only `verify-full` checks both the certificate chain and the host name. Without it,
+an active attacker on the network path can impersonate the database and read or
+alter everything in it, including the cache signing keys.
+
+| `sslmode` | Encrypts | Verifies the server |
+|---|---|---|
+| `disable` | no | no |
+| `allow` | no (Atticus treats it as `disable`) | no |
+| `prefer` (the default) | if the server supports it | no |
+| `require` | yes | no |
+| `verify-ca` | yes | chain only, not the host name |
+| `verify-full` | yes | chain and host name |
+
+`ssl-mode` is accepted as a spelling of `sslmode`. The `PGSSLMODE` environment
+variable sets the mode when the URL does not; a `sslmode` in the URL takes
+precedence. `PGHOST`, `PGPORT` and the other libpq variables apply the same way.
+
+At startup, `atticusd` (including `--mode check-config`) prints a warning when
+the database is PostgreSQL over TCP and the effective `sslmode` is not
+`verify-full`. The warning names the host and port, never the credentials.
+Nothing else changes: the connection proceeds as configured.
+
+No warning is printed, and no TLS is needed, for:
+
+- a unix socket, e.g. `postgresql:///atticus?host=/run/postgresql`, which never
+  leaves the machine;
+- a loopback host: `localhost`, `127.0.0.0/8` or `::1`;
+- SQLite.
 
 ## Storage
 
@@ -245,24 +285,31 @@ Access tokens are JWTs signed by the server.
 #token-bound-audiences = ["some-audience"]
 
 [jwt.signing]
-token-rs256-secret-base64 = "…"
+token-hs256-secret-base64 = "…"
 ```
 
 `[jwt.signing]` takes exactly one of:
 
 | Key | Meaning |
 |---|---|
+| `token-hs256-secret-base64` | Base64 of an HMAC secret. Signs and verifies tokens. Recommended. |
 | `token-rs256-secret-base64` | Base64 of an RSA private key in PEM PKCS#1 form. Signs and verifies tokens. |
 | `token-rs256-pubkey-base64` | Base64 of an RSA public key in PEM PKCS#1 form. Verifies tokens only, so `atticusadm make-token` cannot sign with it. |
-| `token-hs256-secret-base64` | Base64 of an HMAC secret. Signs and verifies tokens. |
 
+Use HS256 with a secret of at least 32 random bytes:
+
+```console
+$ openssl rand -base64 32
+```
+
+HS256 with a 32-byte random secret keeps a margin of about 128 bits against a quantum attacker, while a large enough quantum computer breaks RSA outright.
+
+Use RS256 only if a separate party must verify tokens without being able to mint them: give that party only the public key, as `token-rs256-pubkey-base64`.
 Generate an RS256 key with:
 
 ```console
 $ openssl genrsa -traditional 4096 | base64 -w0
 ```
-
-Or an HS256 secret with `openssl rand -base64 32`.
 
 If `[jwt.signing]` is absent, the key is read from the environment, trying `ATTICUS_SERVER_TOKEN_RS256_PUBKEY_BASE64`, then `ATTICUS_SERVER_TOKEN_RS256_SECRET_BASE64`, then `ATTICUS_SERVER_TOKEN_HS256_SECRET_BASE64`, and using the first one that is set.
 The `[jwt]` table itself can then be omitted.

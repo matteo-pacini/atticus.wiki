@@ -27,6 +27,8 @@ Back up the database before switching if you may want to go back.
 - The client trusts the same CA bundle as Nix when `NIX_SSL_CERT_FILE` is set, and refuses to connect if that bundle is unusable rather than falling back to the system store.
 - Weak token-signing keys are flagged: RS256 keys shorter than 1024 bits are refused, RS256 keys shorter than 3072 bits and HS256 secrets shorter than 32 bytes produce a warning, and an empty HS256 secret is refused instead of being used to sign tokens.
   See [JWT signing](Admin-Guide-Configuration#jwt-signing).
+- HS256 with a 32-byte random secret is the recommended token-signing algorithm, and the first-run setup generates one instead of an RSA key: unlike RSA, it keeps a comfortable margin against quantum attacks.
+  RS256 is still supported, for setups in which a separate party must verify tokens without being able to mint them.
 - Cache signing keys are kept out of debug output and wiped from memory when no longer needed.
 - New tokens record when they were issued, in preparation for token revocation.
 - A client without pull permission on a private cache gets the same answer whether or not a store path, or the cache itself, exists, so it can no longer probe which paths the cache holds.

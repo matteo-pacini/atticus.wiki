@@ -11,17 +11,20 @@ Without them, the module uses SQLite at `/var/lib/atticd/server.db` and local st
 
 ## Generating the Credentials File
 
-Generate the RS256 JWT secret with the `openssl` utility:
+Generate the HS256 JWT secret with the `openssl` utility:
 
 ```bash
-nix run nixpkgs#openssl -- genrsa -traditional 4096 | base64 -w0
+nix run nixpkgs#openssl -- rand -base64 32
 ```
 
 Create a file on the server containing the following contents:
 
 ```
-ATTICUS_SERVER_TOKEN_RS256_SECRET_BASE64="output from above"
+ATTICUS_SERVER_TOKEN_HS256_SECRET_BASE64="output from above"
 ```
+
+To use RS256 instead, which only makes sense if a separate party must verify tokens without being able to mint them, generate a key with `nix run nixpkgs#openssl -- genrsa -traditional 4096 | base64 -w0` and set `ATTICUS_SERVER_TOKEN_RS256_SECRET_BASE64` instead.
+See [JWT signing](Admin-Guide-Configuration#jwt-signing).
 
 Ensure the file is only accessible by root, and keep it out of the Nix store: the module refuses an `environmentFile` that is a store path.
 Set `services.atticusd.environmentFile` to the file's quoted absolute path, such as `"/etc/atticusd.env"`.
