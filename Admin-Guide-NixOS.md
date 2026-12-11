@@ -115,6 +115,28 @@ Other options of `services.atticusd`:
 
 With a PostgreSQL database on the same machine (a `postgresql://` URL naming `localhost`, `127.0.0.1` or `/run/postgresql`, with `services.postgresql.enable`), the service starts only after PostgreSQL has created its users and databases.
 
+### Google Cloud Storage credentials
+
+`atticd.service` runs with `DynamicUser`, so it cannot read a key file that only root can read, such as a secret that
+sops-nix or agenix deploys. Pass the file in with systemd credentials instead, and point `credentials-file` at the copy:
+
+```nix
+{
+  services.atticusd.settings.storage = {
+    type = "gcs";
+    bucket = "my-atticus-bucket";
+    credentials-file = "/run/credentials/atticd.service/gcs.json";
+  };
+  systemd.services.atticd.serviceConfig.LoadCredential = [ "gcs.json:/run/secrets/gcs.json" ];
+}
+```
+
+Alternatively, leave `credentials-file` unset, and set `GOOGLE_APPLICATION_CREDENTIALS` in `services.atticusd.environmentFile` to a
+path the service can read. On GCE or GKE you can rely on the instance or workload identity service account and set neither.
+
+Never put the key file in the Nix store: the store is world-readable. `atticusd --mode check-config`, which the module runs at build
+time, does not read the key file.
+
 ## Operations
 
 The NixOS module installs the `atticusd-atticusadm` wrapper, which runs the `atticusadm` command as the service's user (`atticd` by default), with the service's configuration and environment file.

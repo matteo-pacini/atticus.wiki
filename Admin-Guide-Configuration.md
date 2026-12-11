@@ -102,6 +102,51 @@ secret_access_key = "…"
 | `endpoint` | s3 | Custom endpoint, for S3-compatible services. Unset means AWS. |
 | `credentials.access_key_id`, `credentials.secret_access_key` | s3 | If `[storage.credentials]` is omitted, the AWS SDK's default credential chain is used, for example `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`. |
 
+### Google Cloud Storage
+
+Set `type = "gcs"` to store NARs and chunks in a Google Cloud Storage bucket. Atticus uses the
+GCS API directly, so you don't need S3-interoperability HMAC keys.
+
+```toml
+[storage]
+type = "gcs"
+bucket = "my-atticus-bucket"
+# Optional: a service account key file. If unset, Application Default Credentials are used.
+credentials-file = "/run/credentials/atticd.service/gcs.json"
+# Optional: a custom endpoint, for an emulator or a private endpoint.
+#endpoint = "https://storage.example.com"
+#grpc-endpoint = "https://storage.example.com:8443"
+```
+
+| Key | Required | Meaning |
+|---|---|---|
+| `bucket` | yes | The bucket name. |
+| `credentials-file` | no | Path to a service account key JSON file. It is read when the server first uses storage. |
+| `endpoint` | no | A custom endpoint instead of `https://storage.googleapis.com`, for example an emulator or Private Service Connect. Signed download URLs point at it too. |
+| `grpc-endpoint` | no | A custom endpoint for the gRPC API, which Atticus uses to delete objects. Defaults to `endpoint`. Set it only if gRPC is served elsewhere, as with an emulator. |
+
+**Credentials.** Without `credentials-file`, Atticus uses Application Default Credentials, in this order:
+the file named by `GOOGLE_APPLICATION_CREDENTIALS`, the gcloud ADC file
+(`gcloud auth application-default login`), then the GCE / GKE metadata server (the instance or workload identity service account).
+With Application Default Credentials, Atticus assumes the default Google Cloud universe (`googleapis.com`).
+Off GCE and GKE, set `credentials-file` or `GOOGLE_APPLICATION_CREDENTIALS`. If ADC finds neither, it falls back to the metadata
+server. The server still starts, but every storage request then hangs for more than a minute while the SDK retries.
+
+**Permissions.** The service account needs to create, read, list and delete objects in the bucket.
+`roles/storage.objectUser` on the bucket covers this.
+
+**Downloads.** When Atticus can sign URLs, a NAR download redirects the client to a V4 signed URL that is valid for 600 seconds.
+A service account key file can always sign. With ADC from the metadata server or an impersonated account, signing calls the IAM
+`signBlob` API, so the account needs `iam.serviceAccounts.signBlob` on itself, which `roles/iam.serviceAccountTokenCreator` grants.
+If no signer can be built, or signing fails (for example because that permission is missing), the server logs a warning and
+streams the download through itself instead.
+NARs that were split into several chunks are always streamed through the server.
+If `endpoint` is set, signed URLs point at it, so clients are redirected there. If `endpoint` is an address that only the
+server can reach, such as a private endpoint, clients cannot fetch those downloads.
+
+**Compatibility.** Chunks stored in GCS are recorded in the database in a form that upstream attic and older versions of Atticus
+cannot read. Once a cache holds GCS data, don't downgrade below the first version with GCS support.
+
 ## Chunking
 
 The table is required and has no defaults.

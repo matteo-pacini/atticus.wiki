@@ -60,6 +60,9 @@ The server's `api-endpoint` and `substituter-endpoint` get a trailing slash if t
 - The S3 backend no longer probes EC2 instance metadata for the region, which slowed startup and cross-region downloads off EC2.
   Set `region` in the S3 configuration, as before.
   Instance-role credentials still work: without `[storage.credentials]`, the metadata service remains the last source of the AWS credential chain.
+- **Native Google Cloud Storage.** Atticus can store data in GCS through the GCS API (`type = "gcs"`), authenticating with a service
+  account key or Application Default Credentials. Upstream attic reaches GCS only through its S3-interoperability API with HMAC keys.
+  Database rows that point at GCS data cannot be read by upstream attic or by older Atticus.
 
 ## Performance and reliability
 
