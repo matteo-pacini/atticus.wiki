@@ -91,6 +91,7 @@ The systemd unit, state directory, user and group keep the `atticd` name, becaus
 The admin wrapper `atticusd-atticusadm` runs with the service's user and state directory, so it can open the server's database.
 With a local PostgreSQL database, the server starts only once its database user and database exist, so the first boot no longer fails and restarts.
 Atticus warns that a Nix path literal for `environmentFile` (or the old `credentialsFile`) is deprecated, because inside a flake it points into the world-readable Nix store; Attic accepts it silently.
+Atticus also warns when S3 keys are set in `settings.storage.credentials`, which puts them in the world-readable Nix store, and points to `environmentFile`; a future release will refuse them.
 
 ## Platforms and building
 

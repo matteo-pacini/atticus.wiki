@@ -29,6 +29,15 @@ A Nix path literal such as `./atticusd.env` is deprecated and will be rejected i
 The file is loaded as the service's systemd `EnvironmentFile`, so it can also hold other variables, such as `ATTICUS_SERVER_DATABASE_URL` or `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` for S3.
 See [Environment variables](Admin-Guide-Configuration#environment-variables).
 
+Put S3 keys in this file, not in `services.atticusd.settings.storage.credentials`: `settings` is written to the world-readable Nix store.
+On EC2, EKS or ECS you can leave the keys out and let the AWS SDK's [default credential chain](Admin-Guide-Configuration#s3-credentials) use the instance, pod or task role.
+The service runs with `DynamicUser` and `ProtectHome`, so it has no `~/.aws`.
+If `settings.storage.credentials` is set, evaluation warns:
+
+    services.atticusd.settings.storage.credentials is set; this will be rejected in a future release. Secrets in settings land in the world-readable Nix store. Remove it and set AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY in services.atticusd.environmentFile instead, or let the AWS SDK's default credential chain find them (for example an instance role).
+
+A future release will refuse such a configuration.
+
 The older `ATTIC_SERVER_*` variable names are still accepted but deprecated: `atticusd` prints a deprecation warning when it reads one.
 
 ## Importing the Module

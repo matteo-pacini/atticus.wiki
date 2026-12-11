@@ -111,7 +111,7 @@ secret_access_key = "…"
 | `region` | s3 | Region (required). |
 | `bucket` | s3 | Bucket name (required). |
 | `endpoint` | s3 | Custom endpoint, for S3-compatible services. Unset means AWS. |
-| `credentials.access_key_id`, `credentials.secret_access_key` | s3 | If `[storage.credentials]` is omitted, the AWS SDK's default credential chain is used, for example `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`. |
+| `credentials.access_key_id`, `credentials.secret_access_key` | s3 | Static keys. Optional: see [S3 credentials](#s3-credentials). |
 
 ### Google Cloud Storage
 
@@ -157,6 +157,25 @@ server can reach, such as a private endpoint, clients cannot fetch those downloa
 
 **Compatibility.** Chunks stored in GCS are recorded in the database in a form that upstream attic and older versions of Atticus
 cannot read. Once a cache holds GCS data, don't downgrade below the first version with GCS support.
+
+### S3 credentials
+
+Without `[storage.credentials]`, atticusd uses the AWS SDK's default credential chain.
+The first source that yields credentials wins:
+
+1. The environment: `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and an optional `AWS_SESSION_TOKEN`.
+1. The shared AWS config and credentials files (`~/.aws/config`, `~/.aws/credentials`), honouring `AWS_PROFILE`, `AWS_CONFIG_FILE` and `AWS_SHARED_CREDENTIALS_FILE`. Assume-role profiles, `credential_process` and SSO profiles work.
+1. Web identity tokens: `AWS_WEB_IDENTITY_TOKEN_FILE` with `AWS_ROLE_ARN`, for example EKS IAM roles for service accounts.
+1. ECS/EKS container credentials (`AWS_CONTAINER_CREDENTIALS_RELATIVE_URI` or `AWS_CONTAINER_CREDENTIALS_FULL_URI`).
+1. The EC2 instance metadata service (IMDSv2): the instance role.
+
+`[storage.credentials]` replaces the whole chain.
+It has no session token, so temporary (STS) credentials must come from the environment or a profile.
+
+On a host off EC2 with none of these sources, the chain ends by trying the instance metadata service, which fails after its timeouts; the first S3 request then fails with a credentials error.
+
+Prefer the environment variables to `[storage.credentials]`: they keep the secret out of the config file.
+On NixOS, put them in `services.atticusd.environmentFile` (see [NixOS](Admin-Guide-NixOS#generating-the-credentials-file)).
 
 ## Chunking
 
