@@ -30,7 +30,8 @@ Back up the database before switching if you may want to go back.
 - Cache signing keys are kept out of debug output and wiped from memory when no longer needed.
 - New tokens record when they were issued, in preparation for token revocation.
 - A client without pull permission on a private cache gets the same answer whether or not a store path, or the cache itself, exists, so it can no longer probe which paths the cache holds.
-  In Attic it got `401` for a path the cache held and `404` for one it did not. *(pending)*
+  In Attic it got `401` for a path the cache held and `404` for one it did not.
+  Now a client that may not see the cache gets `401`, one that may see it but not pull gets `403`, and a client allowed to pull gets `200` or `404` as before.
 - The server rejects uploads whose path information would corrupt the narinfo it serves, such as a store path, deriver or reference containing a newline or another control character, or a store path that does not match the hash being uploaded.
   In Attic these fields were stored unchecked and written verbatim into the signed narinfo. Pushes from `atticus push` are unaffected. *(pending)*
 
