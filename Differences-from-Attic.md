@@ -97,6 +97,11 @@ Atticus supports Linux on x86_64 and aarch64, and macOS on aarch64.
 riscv64 Linux packages are also provided cross-compiled from x86_64 Linux, since there is no hosted riscv64 builder or binary cache, so a native build would bootstrap the whole toolchain.
 wasm32 and Intel macOS are no longer supported: nothing used the former, and nixpkgs has stopped building packages for the latter.
 
+**Static binaries (Linux).** `nix build .#atticus-client-static` (or `.#atticus-server-static`, `.#atticus-static`) produces fully static musl binaries for x86_64-linux and aarch64-linux that don't depend on the host's libc or Nix installation.
+The static client still talks to the local nix-daemon.
+By design, the static client is not position-independent, so it has no ASLR: the static libstdc++ that libnixstore needs is not PIC.
+Static builds are not available on macOS: Apple doesn't support statically linked executables, and nixpkgs doesn't build its static package set on Darwin.
+
 Atticus declares a minimum supported Rust version, the one shipped by the stable nixpkgs release it is tested against.
 Building with an older toolchain fails early with a clear error, instead of with confusing compile errors.
 The flake's option to build with a custom Rust toolchain works, including for the static and cross-compiled packages.
