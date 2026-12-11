@@ -57,8 +57,9 @@ The server's `api-endpoint` and `substituter-endpoint` get a trailing slash if t
 - **Very large retention periods keep everything.** *(pending)*
   In Attic, a `default-retention-period` of about 68 years or more overflowed, and garbage collection then deleted every object in caches without their own period.
   In Atticus, any period means "keep objects for that long".
-- The S3 backend no longer probes EC2 instance metadata, which slowed startup and cross-region downloads off EC2.
+- The S3 backend no longer probes EC2 instance metadata for the region, which slowed startup and cross-region downloads off EC2.
   Set `region` in the S3 configuration, as before.
+  Instance-role credentials still work: without `[storage.credentials]`, the metadata service remains the last source of the AWS credential chain.
 
 ## Performance and reliability
 
