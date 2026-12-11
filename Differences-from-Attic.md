@@ -83,7 +83,7 @@ The module is `services.atticusd`, and the old `services.atticd` options and mod
 The systemd unit, state directory, user and group keep the `atticd` name, because they hold existing data.
 The admin wrapper `atticusd-atticusadm` runs with the service's user and state directory, so it can open the server's database.
 With a local PostgreSQL database, the server starts only once its database user and database exist, so the first boot no longer fails and restarts.
-Atticus warns that a Nix path literal for `environmentFile` (or the old `credentialsFile`) is deprecated, because inside a flake it points into the world-readable Nix store; Attic accepts it silently. *(pending #53)*
+Atticus warns that a Nix path literal for `environmentFile` (or the old `credentialsFile`) is deprecated, because inside a flake it points into the world-readable Nix store; Attic accepts it silently.
 
 ## Platforms and building
 

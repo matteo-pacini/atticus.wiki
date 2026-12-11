@@ -25,7 +25,7 @@ ATTICUS_SERVER_TOKEN_RS256_SECRET_BASE64="output from above"
 
 Ensure the file is only accessible by root, and keep it out of the Nix store: the module refuses an `environmentFile` that is a store path.
 Set `services.atticusd.environmentFile` to the file's quoted absolute path, such as `"/etc/atticusd.env"`.
-A Nix path literal such as `./atticusd.env` is deprecated and will be rejected in a future release: inside a flake, it points into the flake's copy in the world-readable Nix store. *(pending #53)*
+A Nix path literal such as `./atticusd.env` is deprecated and will be rejected in a future release: inside a flake, it points into the flake's copy in the world-readable Nix store.
 The file is loaded as the service's systemd `EnvironmentFile`, so it can also hold other variables, such as `ATTICUS_SERVER_DATABASE_URL` or `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` for S3.
 See [Environment variables](Admin-Guide-Configuration#environment-variables).
 
