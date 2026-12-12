@@ -80,6 +80,9 @@ The server's `api-endpoint` and `substituter-endpoint` get a trailing slash if t
 - **Native Google Cloud Storage.** Atticus can store data in GCS through the GCS API (`type = "gcs"`), authenticating with a service
   account key or Application Default Credentials. Upstream attic reaches GCS only through its S3-interoperability API with HMAC keys.
   Database rows that point at GCS data cannot be read by upstream attic or by older Atticus.
+- **Native Azure Blob Storage.** Atticus can store data in an Azure Blob Storage container (`type = "azure"`), authenticating with an
+  account key, a managed identity, workload identity or an Entra application, and redirects downloads to short-lived SAS URLs.
+  Upstream attic has no Azure support. Database rows that point at Azure data cannot be read by upstream attic or by older Atticus.
 - **A newer local storage layout is refused.** The local storage directory's `VERSION` file records its on-disk layout.
   In Attic, any version other than 0 was accepted and overwritten with 1, so an older server started on a directory written by a newer one silently downgraded the marker and used a layout it did not understand.
   In Atticus, a layout version newer than the server supports stops startup with a storage error naming the directory and both versions, and `VERSION` is left as it is.

@@ -152,6 +152,30 @@ path the service can read. On GCE or GKE you can rely on the instance or workloa
 Never put the key file in the Nix store: the store is world-readable. `atticusd --mode check-config`, which the module runs at build
 time, does not read the key file.
 
+### Azure Blob Storage credentials
+
+`atticd.service` runs with `DynamicUser`, so it cannot read a secret that only root can read, such as one that sops-nix or agenix
+deploys. Pass the account key or client secret in with systemd credentials instead, and point the `*-file` key at the copy:
+
+```nix
+{
+  services.atticusd.settings.storage = {
+    type = "azure";
+    account = "mystorageaccount";
+    container = "attic";
+    account-key-file = "/run/credentials/atticd.service/azure-account-key";
+  };
+  systemd.services.atticd.serviceConfig.LoadCredential = [ "azure-account-key:/run/secrets/azure-account-key" ];
+}
+```
+
+For an Entra application, use `client-id`, `tenant-id` and
+`client-secret-file = "/run/credentials/atticd.service/azure-client-secret"` the same way. On an Azure VM with a managed identity,
+set no credential keys at all (or only `client-id` for a user-assigned identity), and nothing needs to be passed in.
+
+Never put the key or secret in the Nix store: the store is world-readable. `atticusd --mode check-config`, which the module runs at
+build time, does not read the files.
+
 ## Operations
 
 The NixOS module installs the `atticusd-atticusadm` wrapper, which runs the `atticusadm` command as the service's user (`atticd` by default), with the service's configuration and environment file.

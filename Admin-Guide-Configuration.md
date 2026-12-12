@@ -224,6 +224,70 @@ server can reach, such as a private endpoint, clients cannot fetch those downloa
 **Compatibility.** Chunks stored in GCS are recorded in the database in a form that upstream attic and older versions of Atticus
 cannot read. Once a cache holds GCS data, don't downgrade below the first version with GCS support.
 
+### Azure Blob Storage
+
+Set `type = "azure"` to store NARs and chunks as block blobs in an Azure Blob Storage container.
+
+```toml
+[storage]
+type = "azure"
+account = "mystorageaccount"
+container = "attic"
+# Optional: a custom HTTPS endpoint, for a private endpoint, a custom domain or a sovereign cloud.
+#endpoint = "https://mystorageaccount.blob.core.windows.net"
+
+# Credentials: at most one of the following. With none, the host's managed identity is used.
+account-key-file = "/run/credentials/atticd.service/azure-account-key"
+```
+
+| Key | Required | Meaning |
+|---|---|---|
+| `account` | yes | The storage account name: 3 to 24 lowercase letters and digits. |
+| `container` | yes | The container name. Atticus does not create it. |
+| `endpoint` | no | The blob service endpoint. Defaults to `https://<account>.blob.core.windows.net`. Must be `https://`, without credentials, query or fragment. Download URLs point at it too. |
+| `account-key-file` | no | Path to a file holding the storage account key. Read once, when the storage backend is first used (the first push, pull or GC), and kept until restart. |
+| `client-id` | no | The client ID of a user-assigned managed identity, or of the Entra application for `client-secret-file` and `federated-token-file`. |
+| `tenant-id` | with `client-secret-file` or `federated-token-file` | The Entra tenant (directory) ID. |
+| `client-secret-file` | no | Path to a file holding an Entra application's client secret. Read once, when the storage backend is first used (the first push, pull or GC), and kept until restart. Needs `client-id` and `tenant-id`. |
+| `federated-token-file` | no | Path to a workload identity federated token, as AKS projects it. Read again for each access token, because it rotates. Needs `client-id` and `tenant-id`. |
+
+**Credentials.** Atticus reads credentials from the configuration only; it ignores `AZURE_*` environment variables. Exactly one
+mode applies:
+
+| Mode | Keys |
+|---|---|
+| Account key | `account-key-file` |
+| Managed identity (Azure VMs, VM scale sets, AKS) | none; `client-id` selects a user-assigned identity |
+| Workload identity (AKS) | `client-id`, `tenant-id`, `federated-token-file` |
+| Entra application with a client secret | `client-id`, `tenant-id`, `client-secret-file` |
+
+Combining keys of two modes, or setting `tenant-id` without a secret or token file, is a configuration error.
+Atticus reads the key or secret file, and makes its first request to Azure, when storage is first used (the first push, pull or GC),
+not at startup. `atticusd --mode check-config` does not read the files either, so a wrong path or a wrong identity shows up on
+the first push or pull.
+
+Managed identity uses the Azure Instance Metadata Service (IMDS), so it works on VMs, VM scale sets and AKS, but not on App Service,
+Functions, Container Apps or Azure Arc, which publish their own identity endpoint.
+All Entra modes, managed identity included, request tokens for the public-cloud storage resource (`https://storage.azure.com`),
+and the client secret and workload identity modes use the public-cloud authority (`login.microsoftonline.com`). In a sovereign
+cloud, use `account-key-file`.
+
+**Permissions.** With an Entra identity, assign it the **Storage Blob Data Contributor** role on the container or the account. It
+covers reading, writing and deleting blobs, and requesting the user delegation key that signs download URLs. With an account key,
+the account must allow Shared Key access.
+
+**Downloads.** A NAR download redirects the client to a SAS URL valid for 600 seconds: a service SAS signed with the account key,
+or a user delegation SAS with an Entra identity. If signing fails, for example because the identity may not request a user delegation
+key, the server logs a warning and streams the download through itself instead. NARs that were split into several chunks are always
+streamed through the server. Because download URLs use `endpoint`, clients must be able to reach it: with a private endpoint that only
+the server can reach, clients cannot fetch those downloads.
+
+**Moving endpoints.** Stored chunks record the account and container, not the endpoint, so you can change `endpoint` (for example to
+a private endpoint or a custom domain) without losing them. Changing `account` or `container` makes existing chunks unreadable.
+
+**Compatibility.** Chunks stored in Azure are recorded in the database in a form that upstream attic and older versions of Atticus
+cannot read. Once a cache holds Azure data, don't downgrade below the first version with Azure support.
+
 ### S3 credentials
 
 Without `[storage.credentials]`, atticusd uses the AWS SDK's default credential chain.
