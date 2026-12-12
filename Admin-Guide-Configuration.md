@@ -70,16 +70,42 @@ See [Reverse proxy and TLS](Admin-Guide-Reverse-Proxy).
 [database]
 url = "postgresql://atticus@db.example.com/atticus"
 #heartbeat = false
+#max-connections = 10
+#acquire-timeout = "30s"
 ```
 
 | Key | Default | Meaning |
 |---|---|---|
 | `url` | (required) | Connection URL: `sqlite:///path/to/server.db?mode=rwc` or `postgresql://…`. If omitted, it is read from `ATTICUS_SERVER_DATABASE_URL`. |
 | `heartbeat` | `false` | Send a heartbeat query every minute. |
+| `max-connections` | 10 (PostgreSQL), 1 (SQLite) | The most database connections the server's pool opens. See [Connection pool](#connection-pool). |
+| `acquire-timeout` | `"30s"` | How long a query waits for a free pooled connection before it fails. See [Connection pool](#connection-pool). |
 
 The `[database]` table must be present even when the URL comes from the environment.
 PostgreSQL is recommended for production.
 For TLS to a remote PostgreSQL, see [Reverse proxy and TLS](Admin-Guide-Reverse-Proxy#remote-postgresql).
+
+### Connection pool
+
+`max-connections` is the most database connections the server's pool opens. Optional.
+
+- PostgreSQL: defaults to 10.
+- SQLite: always 1. A value above 1 is rejected when the configuration loads (including by `atticusd --mode check-config`), because the database migrations only work on a single connection. `max-connections = 1` is accepted.
+
+Raise it if concurrent pushes fail with `Database error: Failed to acquire connection from pool: Connection pool timed out`. Each push issues several statements per chunk, so a handful of simultaneous pushes, typically from CI, can keep 10 connections busy.
+
+Every connection counts against PostgreSQL's own `max_connections` (100 by default), which is shared by every client of the database server. Add up the pools of every `atticusd` process that uses the database: with `--mode api-server` and `--mode garbage-collector` run as separate processes, each opens its own pool of up to `max-connections`. Leave headroom for `atticusadm`, migrations and other clients. Connections beyond PostgreSQL's limit are refused by PostgreSQL, so a pool larger than the server allows does not help.
+
+`acquire-timeout` is how long a query waits for a free pooled connection before it fails, as a duration such as `"30s"` or `"1m 30s"`. Optional, defaults to `"30s"`. Must be greater than zero. Applies to SQLite and PostgreSQL.
+
+A longer timeout lets requests ride out a short burst instead of failing with a 500, at the cost of slower failure when the database is really stuck. Prefer raising `max-connections` first.
+
+Example:
+
+    [database]
+    url = "postgresql://atticus@db.example.com/atticus"
+    max-connections = 30
+    acquire-timeout = "1m"
 
 ### Database TLS
 
@@ -315,12 +341,12 @@ If `[jwt.signing]` is absent, the key is read from the environment, trying `ATTI
 The `[jwt]` table itself can then be omitted.
 With no key anywhere, the server stops with an error that lists these options.
 
-Key strength:
+Key requirements:
 
-- RS256 keys shorter than 1024 bits are refused.
-  Keys of 1024 to 2047 bits work with a warning that they are insecure and will be refused in a future version; keys of 2048 to 3071 bits work with a warning to use at least 3072 bits.
-- HS256 secrets shorter than 32 bytes, not counting trailing zero bytes, work with a warning that they will be refused in a future version.
-  An empty secret is refused.
+- An RS256 key (`token-rs256-secret-base64` / `ATTICUS_SERVER_TOKEN_RS256_SECRET_BASE64`, or a public key for verification only) must have a 2048- to 4096-bit modulus and public exponent 65537; 3072 bits or more is recommended, and a key under 3072 bits works with a warning.
+- An HS256 secret (`token-hs256-secret-base64`) must be at least 12 bytes; use 32 random bytes. A secret under 32 bytes works with a warning.
+
+`atticusd` refuses to start with a key outside these limits; see [Rotating the RS256 signing key](#rotating-rekeying-the-rs256-signing-key).
 
 Replacing the key invalidates every token signed with the old one.
 
@@ -328,6 +354,17 @@ Replacing the key invalidates every token signed with the old one.
 Changing anything in `[jwt]` can invalidate existing tokens.
 
 An old-style top-level `token-hs256-secret-base64` is an error that tells you to move it into `[jwt.signing]`.
+
+### Rotating (rekeying) the RS256 signing key
+
+Do this if `atticusd` refuses your RS256 key (too short, longer than 4096 bits, or an exponent other than 65537), or to replace a key.
+
+1. Generate a new key: `openssl genrsa -traditional 4096 | base64 -w0`
+2. Set the output as `token-rs256-secret-base64` in `server.toml`, or as `ATTICUS_SERVER_TOKEN_RS256_SECRET_BASE64` in the environment (with the NixOS module, in the file given by `services.atticusd.environmentFile`). A verify-only server takes the public key: `openssl rsa -pubout` on the PEM, base64-encoded, as `token-rs256-pubkey-base64`.
+3. Restart `atticusd`.
+4. Every token signed with the old key is now invalid. Issue new ones with `atticusadm make-token` and give them to your clients (`atticus login`).
+
+An HS256 secret is rotated the same way, using `openssl rand -base64 32` and `token-hs256-secret-base64`.
 
 ## Other settings
 

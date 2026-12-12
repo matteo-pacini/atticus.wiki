@@ -45,7 +45,7 @@ Options:
 ```
 Configure Nix to use a binary cache
 
-Usage: atticus use <CACHE>
+Usage: atticus use [OPTIONS] <CACHE>
 
 Arguments:
   <CACHE>
@@ -54,6 +54,17 @@ Arguments:
           This can be either `servername:cachename` or `cachename` when using the default server.
 
 Options:
+      --print <FORMAT>
+          Print a configuration snippet in this format instead of editing nix.conf and the netrc.
+          
+          Nothing is written. For a private cache, the snippet shows where the access token goes, with a `<TOKEN>` placeholder.
+
+          Possible values:
+          - nix-conf:     Lines for `nix.conf`
+          - nixos:        A `nix.settings` block for a NixOS configuration
+          - home-manager: A `nix.settings` block for a Home Manager configuration
+          - flake:        A `nixConfig` block for a `flake.nix`
+
   -h, --help
           Print help (see a summary with '-h')
 

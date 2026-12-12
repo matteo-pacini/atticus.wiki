@@ -91,6 +91,76 @@ nix-demo/nix/store/r5d7217c0rjd5iiz1g2nhvd15frck9x2-atticus-0.1.0/bin/atticus
 
 Note that to pull into the actual Nix Store, your user must be considered [trusted](https://nixos.org/manual/nix/stable/command-ref/conf-file.html#conf-trusted-users) by the `nix-daemon`.
 
+## Set it up for real (declarative)
+
+`atticus use` edits your `~/.config/nix/nix.conf` and netrc in place. To keep
+the cache in your system or flake configuration instead, let Atticus print the
+snippet and paste it where it belongs. `--print` writes nothing.
+
+```sh
+atticus use --print nixos demo           # NixOS: configuration.nix
+atticus use --print home-manager demo    # Home Manager
+atticus use --print flake demo           # the nixConfig of a flake.nix
+atticus use --print nix-conf demo        # plain nix.conf lines
+```
+
+On NixOS:
+
+```nix
+nix.settings = {
+  extra-substituters = [ "https://cache.example.com/demo" ];
+  extra-trusted-public-keys = [ "demo:..." ];
+};
+```
+
+With Home Manager, the same `nix.settings` goes into your user `nix.conf`.
+The Nix daemon honours those settings only if you are in `trusted-users`.
+Otherwise the system configuration must list the substituter in
+`trusted-substituters`, the key in `trusted-public-keys` and, for a private
+cache, the netrc in `netrc-file`. Standalone Home Manager (without the NixOS or
+nix-darwin module) also needs `nix.package`, e.g. `nix.package = pkgs.nix;`.
+
+In a flake:
+
+```nix
+{
+  nixConfig = {
+    extra-substituters = [ "https://cache.example.com/demo" ];
+    extra-trusted-public-keys = [ "demo:..." ];
+  };
+}
+```
+
+Nix asks before applying a flake's `nixConfig`, unless `accept-flake-config`
+is set. For a user who is not in `trusted-users`, the daemon ignores these
+settings, as with Home Manager.
+
+### Private caches
+
+A private cache needs your access token in a netrc file. `--print` never
+prints the token: it adds a commented `machine <host> password <TOKEN>` line
+for you to fill in. Keep that file out of the Nix store, for example as a
+sops-nix or agenix secret, and point `netrc-file` at it:
+
+```nix
+# sops-nix
+sops.secrets.atticus-netrc = { };
+nix.settings.netrc-file = config.sops.secrets.atticus-netrc.path;
+
+# or agenix
+age.secrets.atticus-netrc.file = ./secrets/atticus-netrc.age;
+nix.settings.netrc-file = config.age.secrets.atticus-netrc.path;
+```
+
+The secret holds one line per host:
+
+```
+machine cache.example.com password <TOKEN>
+```
+
+`nixConfig` in a flake cannot carry a netrc: set `netrc-file` in `nix.conf`
+or your NixOS configuration as above.
+
 ## Access Control
 
 Atticus performs stateless authentication using signed JWT tokens which contain permissions.

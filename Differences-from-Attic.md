@@ -25,7 +25,9 @@ Back up the database before switching if you may want to go back.
   The server offers it too on TLS connections to PostgreSQL.
 - The main TLS library is updated to fix several security advisories.
 - The client trusts the same CA bundle as Nix when `NIX_SSL_CERT_FILE` is set, and refuses to connect if that bundle is unusable rather than falling back to the system store.
-- Weak token-signing keys are flagged: RS256 keys shorter than 1024 bits are refused, RS256 keys shorter than 3072 bits and HS256 secrets shorter than 32 bytes produce a warning, and an empty HS256 secret is refused instead of being used to sign tokens.
+- **JWT key policy.** Atticus refuses RS256 signing keys outside 2048-4096 bits or with a public exponent other than 65537, and HS256 secrets shorter than 12 bytes; it warns about RS256 keys under 3072 bits and HS256 secrets under 32 bytes.
+  Upstream attic accepts any of these.
+  The limits follow the JWT library Atticus uses, a pure-Rust build without the RSA timing issue (RUSTSEC-2023-0071) in older versions, and they make a weak key fail at startup with instructions instead of at request time.
   See [JWT signing](Admin-Guide-Configuration#jwt-signing).
 - HS256 with a 32-byte random secret is the recommended token-signing algorithm, and the first-run setup generates one instead of an RSA key: unlike RSA, it keeps a comfortable margin against quantum attacks.
   RS256 is still supported, for setups in which a separate party must verify tokens without being able to mint them.
@@ -50,6 +52,10 @@ The client and the server follow the same rule:
   This covers the client's whole file and the server's nested sections; unknown top-level server keys were already refused, and still are.
 
 The server's `api-endpoint` and `substituter-endpoint` get a trailing slash if they lack one, so an endpoint written without it no longer produces broken URLs.
+
+- **Database pool settings.** `[database]` takes `max-connections` and `acquire-timeout`, so a PostgreSQL deployment with many concurrent pushes can size its connection pool.
+  Attic always uses the driver defaults (10 connections, 30 s). SQLite stays at one connection, and a larger value is rejected.
+  See [Database](Admin-Guide-Configuration#database).
 
 ## Storage and garbage collection
 
@@ -84,6 +90,13 @@ The server's `api-endpoint` and `substituter-endpoint` get a trailing slash if t
 - `atticus cache configure` leaves a cache's retention period alone unless you ask to change it with `--retention-period` or `--reset-retention-period`, and only those flags need the retention permission.
   In Attic, any change, such as `--public`, reset a custom retention period to the global default.
 - `atticus login` and `atticus use` can no longer leave the netrc file empty.
+- **A stable default server.** With several servers in the client configuration and no `default-server`, a cache named without its server (`atticus push mycache …`) goes to the first server by name every time, and `atticus` warns that `default-server` should be set; a future version will make this an error.
+  In Attic it went to whichever server came first in a randomly ordered map, which could differ from run to run.
+  With a single server, it is used as before, and `atticus login` sets a default for the first server you add.
+  If you see the warning, set `default-server` in `~/.config/atticus/config.toml`, or name the server as `<server>:<cache>`.
+- **Retention periods longer than 136 years are rejected.** `atticus cache configure --retention-period` with a period longer than 4294967295 seconds, such as `200y`, is an error, and nothing is changed.
+  In Attic it was silently truncated, and the cache got a much shorter retention period.
+  To keep objects indefinitely, configure no retention period.
 - **Nix 2.35 as root.** When the atticus client runs as root and opens the local store directly, it enters a private mount namespace first, as the `nix` CLI does. Nix 2.35 refuses to make a read-only `/nix/store` writable otherwise, so upstream attic fails as root on NixOS with Nix 2.35.
 - `atticus push` rejects a store path whose name contains a comma, as Nix does: names may only contain `A-Za-z0-9` and `+-._?=`.
   In Attic, the name check wrongly allowed `,`. A real Nix store cannot contain such a path.
@@ -107,6 +120,11 @@ wasm32 and Intel macOS are no longer supported: nothing used the former, and nix
 The static client still talks to the local nix-daemon.
 By design, the static client is not position-independent, so it has no ASLR: the static libstdc++ that libnixstore needs is not PIC.
 Static builds are not available on macOS: Apple doesn't support statically linked executables, and nixpkgs doesn't build its static package set on Darwin.
+
+**Nix 2.34 or newer.** Atticus links against libnixstore: building it needs the Nix development libraries (`nix-store` and `nix-main` via pkg-config), version 2.34 or newer, and a C++23 compiler; the flake's dev shell provides both.
+Upstream attic accepts Nix 2.24.
+Every maintained NixOS release ships Nix 2.34 or newer.
+Atticus is tested against 2.34 and against the Nix of nixpkgs-unstable (2.35).
 
 Atticus declares a minimum supported Rust version, the one shipped by the stable nixpkgs release it is tested against.
 Building with an older toolchain fails early with a clear error, instead of with confusing compile errors.
