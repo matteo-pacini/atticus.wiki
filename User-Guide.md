@@ -32,6 +32,25 @@ A CA that exists only in the Keychain, such as one installed by MDM, must be add
 `atticus` does not read the `ssl-cert-file` setting from `nix.conf`.
 `NIX_SSL_CERT_FILE` affects only the `atticus` client, not `atticusd`.
 
+## Listing servers and caches
+
+To see the servers you have logged into:
+
+```
+atticus server list
+```
+
+To see the caches on a server:
+
+```
+atticus cache list           # the default server
+atticus cache list central   # server `central`
+```
+
+It lists the caches your token can access in any way, plus the public ones.
+Without a token, it lists only the public caches.
+An older server that doesn't support listing caches gives the error `The server does not support listing caches; it may be older than this client`.
+
 ## Enabling a cache
 
 To configure Nix to automatically use cache `foo`:

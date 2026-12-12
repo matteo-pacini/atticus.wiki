@@ -104,6 +104,7 @@ The server's `api-endpoint` and `substituter-endpoint` get a trailing slash if t
 - **Nix 2.35 as root.** When the atticus client runs as root and opens the local store directly, it enters a private mount namespace first, as the `nix` CLI does. Nix 2.35 refuses to make a read-only `/nix/store` writable otherwise, so upstream attic fails as root on NixOS with Nix 2.35.
 - `atticus push` rejects a store path whose name contains a comma, as Nix does: names may only contain `A-Za-z0-9` and `+-._?=`.
   In Attic, the name check wrongly allowed `,`. A real Nix store cannot contain such a path.
+- `atticus cache list` lists the caches a server lets you see (public ones, plus those your token has any permission on), and `atticus server list` lists the servers you have logged into.
 
 ## NixOS
 
