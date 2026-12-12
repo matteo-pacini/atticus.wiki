@@ -34,6 +34,7 @@ Set `services.atticusd.environmentFile` to the file's quoted absolute path, such
 A Nix path literal such as `./atticusd.env` is deprecated and will be rejected in a future release: inside a flake, it points into the flake's copy in the world-readable Nix store.
 The file is loaded as the service's systemd `EnvironmentFile`, so it can also hold other variables, such as `ATTICUS_SERVER_DATABASE_URL` or `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` for S3.
 See [Environment variables](Admin-Guide-Configuration#environment-variables).
+To encrypt the cache signing keys in the database, add `ATTICUS_SERVER_CACHE_KEK_BASE64` with the output of another `rand -base64 32`; see [Cache key encryption](Admin-Guide-Cache-Key-Encryption).
 
 Put S3 keys in this file, not in `services.atticusd.settings.storage.credentials`: `settings` is written to the world-readable Nix store.
 On EC2, EKS or ECS you can leave the keys out and let the AWS SDK's [default credential chain](Admin-Guide-Configuration#s3-credentials) use the instance, pod or task role.

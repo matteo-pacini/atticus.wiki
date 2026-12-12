@@ -32,6 +32,11 @@ Back up the database before switching if you may want to go back.
 - HS256 with a 32-byte random secret is the recommended token-signing algorithm, and the first-run setup generates one instead of an RSA key: unlike RSA, it keeps a comfortable margin against quantum attacks.
   RS256 is still supported, for setups in which a separate party must verify tokens without being able to mint them.
 - Cache signing keys are kept out of debug output and wiped from memory when no longer needed.
+- **Cache signing keys can be encrypted at rest**, under a 256-bit key encryption key set in a `[cache-key-encryption]` table, the variables `ATTICUS_SERVER_CACHE_KEK_BASE64` / `ATTICUS_SERVER_CACHE_KEK_FILE` or the systemd credentials `atticus-cache-kek` / `atticus-cache-kek-previous-*`.
+  With one configured, the server encrypts every key it creates or regenerates, and `atticusadm cache-keys` encrypts existing keys, rotates the key encryption key and can go back to unencrypted keys.
+  Upstream attic stores these keys only in plaintext in the database.
+  Without a key encryption key, Atticus warns at startup that unencrypted keys will be refused in a future version.
+  See [Cache key encryption](Admin-Guide-Cache-Key-Encryption).
 - New tokens record when they were issued, in preparation for token revocation.
 - **Token registry and revocation.** `atticusadm make-token` gives each token a random `jti` and records it in the database (subject, permissions, issuer and audiences, times, an optional note), never the token itself, its signature or a hash of it.
   It therefore needs the server's database, unless `--no-record` is given.

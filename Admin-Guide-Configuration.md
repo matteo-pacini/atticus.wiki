@@ -434,6 +434,12 @@ Do this if `atticusd` refuses your RS256 key (too short, longer than 4096 bits, 
 
 An HS256 secret is rotated the same way, using `openssl rand -base64 32` and `token-hs256-secret-base64`.
 
+## Cache key encryption
+
+The `[cache-key-encryption]` table sets the key encryption keys (KEKs) that protect the cache signing keys stored in the database, and whether unencrypted keys are refused.
+Its keys are `kek-file`, `kek-base64`, `previous-kek-files`, `require-encrypted` and `allow-plaintext`.
+See [Cache key encryption](Admin-Guide-Cache-Key-Encryption) for each key, the environment variables and systemd credentials that can set the KEKs instead, and how to enable, rotate and remove encryption.
+
 ## Other settings
 
 ```toml
@@ -457,12 +463,14 @@ An HS256 secret is rotated the same way, using `openssl rand -base64 32` and `to
 | `ATTICUS_SERVER_TOKEN_RS256_PUBKEY_BASE64` | `[jwt.signing]` is not set | As `token-rs256-pubkey-base64`. |
 | `ATTICUS_SERVER_TOKEN_RS256_SECRET_BASE64` | `[jwt.signing]` is not set | As `token-rs256-secret-base64`. |
 | `ATTICUS_SERVER_TOKEN_HS256_SECRET_BASE64` | `[jwt.signing]` is not set | As `token-hs256-secret-base64`. |
+| `ATTICUS_SERVER_CACHE_KEK_BASE64` | `[cache-key-encryption]` sets no current KEK | The current cache key encryption key, base64. Setting the current KEK in two places is an error. See [Cache key encryption](Admin-Guide-Cache-Key-Encryption). |
+| `ATTICUS_SERVER_CACHE_KEK_FILE` | `[cache-key-encryption]` sets no current KEK | A file holding the current cache key encryption key. |
 | `ATTICUS_LOG_FORMAT` | always (`atticusd` only) | `text` (default) or `json`: the format of the log lines on stdout. See [Observability](Admin-Guide-Observability#log-format). |
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | S3 storage without `[storage.credentials]` (one source of the AWS default chain) | S3 credentials. |
 
-An empty `TOKEN_*` variable counts as unset; an empty `CONFIG_BASE64` or `DATABASE_URL` counts as set.
+An empty `TOKEN_*` or `CACHE_KEK_*` variable counts as unset; an empty `CONFIG_BASE64` or `DATABASE_URL` counts as set.
 
-Compatibility note: each `ATTICUS_SERVER_*` variable above also has a deprecated `ATTIC_SERVER_*` name from Attic.
+Compatibility note: each `ATTICUS_SERVER_*` variable above, except the `CACHE_KEK_*` ones, which Attic did not have, also has a deprecated `ATTIC_SERVER_*` name from Attic.
 The old name still works, with a warning on stderr, and is ignored (also with a warning) when the new one is set.
 See [Migrating from Attic](Migrating-from-Attic#server-environment-variables).
 

@@ -12,6 +12,7 @@
   - [Chunking](Admin-Guide-Chunking)
   - [Observability](Admin-Guide-Observability)
   - [Token management](Admin-Guide-Token-Management)
+  - [Cache key encryption](Admin-Guide-Cache-Key-Encryption)
 
 **Coming from Attic**
 - [Migrating from Attic](Migrating-from-Attic)

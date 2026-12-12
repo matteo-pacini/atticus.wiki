@@ -7,6 +7,7 @@ For a quick start, read the [Tutorial](Tutorial).
 - **[Chunking](Admin-Guide-Chunking)** - Configuring content-defined chunking for data deduplication
 - **[Observability](Admin-Guide-Observability)** - Exporting traces to an OpenTelemetry collector over OTLP/HTTP
 - **[Token management](Admin-Guide-Token-Management)** - Minting, listing and revoking API tokens with `atticusadm`
+- **[Cache key encryption](Admin-Guide-Cache-Key-Encryption)** - Encrypting the cache signing keys in the database, and managing them with `atticusadm cache-keys`
 
 ## Overview
 
@@ -43,6 +44,7 @@ To scale out, run `db-migrations` on each upgrade, any number of `api-server` in
 
 - Put `atticusd` behind HTTPS, and set `allowed-hosts` and `api-endpoint` ([Reverse proxy and TLS](Admin-Guide-Reverse-Proxy)).
 - Use PostgreSQL, and back it up: the cache signing keys live in the database.
+- Encrypt the cache signing keys with a key encryption key kept apart from the database and its backups ([Cache key encryption](Admin-Guide-Cache-Key-Encryption)).
 - Use an HS256 secret of at least 32 random bytes (or, for split issuer/verifier setups, an RS256 key of at least 3072 bits), kept out of the Nix store and out of version control ([JWT signing](Admin-Guide-Configuration#jwt-signing)).
 - Set a garbage-collection policy ([Garbage collection](Admin-Guide-Configuration#garbage-collection)).
 - Validate the configuration with `atticusd --mode check-config` before deploying.
