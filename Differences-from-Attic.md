@@ -106,6 +106,15 @@ The server's `api-endpoint` and `substituter-endpoint` get a trailing slash if t
   In Attic, the name check wrongly allowed `,`. A real Nix store cannot contain such a path.
 - `atticus cache list` lists the caches a server lets you see (public ones, plus those your token has any permission on), and `atticus server list` lists the servers you have logged into.
 
+## `atticus use` keeps the rest of your Nix netrc
+
+**What changes for you:**
+
+- In attic, `attic use` rewrote the whole Nix netrc (`~/.config/nix/netrc`) from what it understood. It rejected comments before the first entry, turned comments and `macdef` macros into credentials, could move `default` in front of other entries, and turned a stray `machine` keyword into `default`.
+- In Atticus, `atticus use` edits the netrc in place, preserving other entries, comments and macdefs. It only sets the password for the cache's host, or adds an entry for it before `default`. The file is replaced atomically, and a symlinked netrc stays a symlink.
+
+**What to do:** nothing. If `attic use` changed your netrc before, check it once for entries it may have altered.
+
 ## NixOS
 
 The module is `services.atticusd`, and the old `services.atticd` options and module paths still work with a warning.
