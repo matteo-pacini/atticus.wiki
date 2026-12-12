@@ -172,7 +172,7 @@ secret_access_key = "…"
 
 | Key | Applies to | Meaning |
 |---|---|---|
-| `type` | both | `"local"` or `"s3"` (required). |
+| `type` | all | `"local"`, `"s3"`, `"gcs"` or `"azure"` (required). See [Google Cloud Storage](#google-cloud-storage) and [Azure Blob Storage](#azure-blob-storage) for the last two. |
 | `path` | local | Directory that holds all files (required). |
 | `region` | s3 | Region (required). |
 | `bucket` | s3 | Bucket name (required). |
