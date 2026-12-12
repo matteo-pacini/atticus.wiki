@@ -9,6 +9,9 @@ Atticus provides [a NixOS module](https://github.com/matteo-pacini/atticus/blob/
 
 Without them, the module uses SQLite at `/var/lib/atticd/server.db` and local storage in `/var/lib/atticd/storage`.
 
+The NixOS module and packages are tested on nixpkgs-unstable and on the current stable release, **NixOS 26.11**.
+NixOS 26.05 is no longer tested.
+
 ## Generating the Credentials File
 
 Generate the HS256 JWT secret with the `openssl` utility:

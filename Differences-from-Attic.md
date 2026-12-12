@@ -126,7 +126,7 @@ Upstream attic accepts Nix 2.24.
 Every maintained NixOS release ships Nix 2.34 or newer.
 Atticus is tested against 2.34 and against the Nix of nixpkgs-unstable (2.35).
 
-Atticus declares a minimum supported Rust version, the one shipped by the stable nixpkgs release it is tested against.
+**Minimum supported Rust version: 1.99.** Atticus's MSRV follows the rustc of the current stable NixOS release, nixos-26.11 (rustc 1.99).
 Building with an older toolchain fails early with a clear error, instead of with confusing compile errors.
 The flake's option to build with a custom Rust toolchain works, including for the static and cross-compiled packages.
 
