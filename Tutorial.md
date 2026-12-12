@@ -91,6 +91,33 @@ nix-demo/nix/store/r5d7217c0rjd5iiz1g2nhvd15frck9x2-atticus-0.1.0/bin/atticus
 
 Note that to pull into the actual Nix Store, your user must be considered [trusted](https://nixos.org/manual/nix/stable/command-ref/conf-file.html#conf-trusted-users) by the `nix-daemon`.
 
+## Trying it without saving anything
+
+To try a server without changing your configuration, for example on a shared machine, log in for the current shell only:
+
+```console
+$ eval "$(atticus login --ephemeral local http://localhost:8080 --token-file ./token)"
+$ atticus push hello $(which atticus)
+```
+
+`--ephemeral` saves nothing to `~/.config/atticus` or `~/.config/nix`.
+It writes the token, and a netrc file for Nix, to a new private directory under `$XDG_RUNTIME_DIR/atticus` (or in `$TMPDIR` where `XDG_RUNTIME_DIR` is not set, as on macOS).
+It then prints `export` commands that make `local` the default server for this shell (see [environment variables](User-Guide#using-environment-variables-instead-of-logging-in)), and that add the netrc file to `NIX_CONFIG`.
+In this shell, that `netrc-file` replaces the one in `nix.conf`, including one written by `atticus use`.
+Nix uses that netrc file only if your user is [trusted](https://nixos.org/manual/nix/stable/command-ref/conf-file.html#conf-trusted-users) by the `nix-daemon`.
+
+Instead of `--token-file`, you can pipe the token in with `-` (`atticus login --ephemeral local http://localhost:8080 - <token`).
+Avoid passing it as an argument: it would end up in your shell history.
+
+When you are done, remove the token:
+
+```console
+$ rm -rf "$ATTICUS_EPHEMERAL_DIR"
+```
+
+`$XDG_RUNTIME_DIR` is also emptied when you log out; `$TMPDIR` usually is not.
+Logging in again with `--ephemeral` creates a new directory and leaves the old one in place, so remove it first.
+
 ## Set it up for real (declarative)
 
 `atticus use` edits your `~/.config/nix/nix.conf` and netrc in place. To keep

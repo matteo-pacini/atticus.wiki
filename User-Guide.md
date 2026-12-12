@@ -6,6 +6,15 @@ You should have received an `atticus login` command from an admin like the follo
 atticus login central https://atticus.domain.tld/ eyJ...
 ```
 
+To keep the token out of your shell history, read it from a file or from standard input instead:
+
+    atticus login central https://atticus.domain.tld/ --token-file ~/.secrets/atticus-token
+    atticus login central https://atticus.domain.tld/ - <~/.secrets/atticus-token
+
+With `--token-file`, the configuration refers to the file, which is read each time the token is needed, so you can replace the file without logging in again.
+With `-`, the token is stored in the configuration file.
+To log in for the current shell only, without saving anything, see `--ephemeral` in the [Tutorial](Tutorial#trying-it-without-saving-anything).
+
 The `atticus` client can work with multiple servers at the same time.
 To select the `foo` cache from server `central`, use one of the following:
 
