@@ -281,7 +281,7 @@ type = "zstd"
 
 Without a `[compression]` table, the server uses zstd.
 Compression applies to newly uploaded data; stored objects keep the compression they were written with.
-Use zstd; brotli is being deprecated *(pending)*, see the brotli entry in [Differences from Attic](Differences-from-Attic).
+Use zstd; brotli is deprecated, see the brotli entry in [Differences from Attic](Differences-from-Attic).
 
 ## Garbage collection
 

@@ -59,10 +59,13 @@ The server's `api-endpoint` and `substituter-endpoint` get a trailing slash if t
 
 ## Storage and garbage collection
 
-- **brotli compression is deprecated.** *(pending)*
-  Joined brotli streams are not valid brotli, so in Attic a NAR stored as several brotli chunks could not be fetched by Nix.
-  With brotli, Atticus no longer chunks new uploads, serves NARs that were already stored as several brotli chunks uncompressed so Nix can fetch them, and warns at startup.
-  A future version will refuse brotli; use zstd.
+- **brotli compression is deprecated.**
+  Attic stored a NAR above the chunking threshold as independently compressed chunks and served them joined end to end; joined zstd or xz streams are valid, joined brotli streams are not.
+  So Nix could not fetch such NARs: `nix store dump-path` silently returned only the first chunk, substitution failed with "NAR … is incomplete", and `nix copy` failed.
+  With brotli, Atticus no longer chunks new uploads, so each NAR stays one valid brotli stream (NARs that share content no longer share chunks).
+  NARs already stored as several brotli chunks are served uncompressed, with `Compression: none` in their narinfo; nothing is migrated, and hashes, sizes and signatures stay valid.
+  At startup `atticusd` warns: `warning: compression type "brotli" is deprecated and will be refused in a future version; it disables chunking. Use "zstd" instead`.
+  Switch to `compression.type = "zstd"`; existing brotli objects stay readable.
 - **Very large retention periods keep everything.**
   In Attic, a `default-retention-period` of about 68 years or more overflowed, and garbage collection then deleted every object in caches without their own period.
   Exactly 2³² seconds silently turned garbage collection off.
