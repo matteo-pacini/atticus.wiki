@@ -33,6 +33,10 @@ Back up the database before switching if you may want to go back.
   RS256 is still supported, for setups in which a separate party must verify tokens without being able to mint them.
 - Cache signing keys are kept out of debug output and wiped from memory when no longer needed.
 - New tokens record when they were issued, in preparation for token revocation.
+- **Token registry and revocation.** `atticusadm make-token` gives each token a random `jti` and records it in the database (subject, permissions, issuer and audiences, times, an optional note), never the token itself, its signature or a hash of it.
+  It therefore needs the server's database, unless `--no-record` is given.
+  New subcommands `list-tokens`, `revoke-token`, `unrevoke-token` and `list-revocations` list tokens and record revocations; the server does not enforce revocations yet.
+  See [Token management](Admin-Guide-Token-Management).
 - A client without pull permission on a private cache gets the same answer whether or not a store path, or the cache itself, exists, so it can no longer probe which paths the cache holds.
   In Attic it got `401` for a path the cache held and `404` for one it did not.
   Now a client that may not see the cache gets `401`, one that may see it but not pull gets `403`, and a client allowed to pull gets `200` or `404` as before.

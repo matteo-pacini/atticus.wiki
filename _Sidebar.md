@@ -11,6 +11,7 @@
   - [Reverse proxy and TLS](Admin-Guide-Reverse-Proxy)
   - [Chunking](Admin-Guide-Chunking)
   - [Observability](Admin-Guide-Observability)
+  - [Token management](Admin-Guide-Token-Management)
 
 **Coming from Attic**
 - [Migrating from Attic](Migrating-from-Attic)

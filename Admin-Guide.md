@@ -6,6 +6,7 @@ For a quick start, read the [Tutorial](Tutorial).
 - **[Reverse proxy and TLS](Admin-Guide-Reverse-Proxy)** - Serving Atticus over HTTPS, and protecting the database connection
 - **[Chunking](Admin-Guide-Chunking)** - Configuring content-defined chunking for data deduplication
 - **[Observability](Admin-Guide-Observability)** - Exporting traces to an OpenTelemetry collector over OTLP/HTTP
+- **[Token management](Admin-Guide-Token-Management)** - Minting, listing and revoking API tokens with `atticusadm`
 
 ## Overview
 
@@ -20,6 +21,7 @@ An Atticus deployment has three parts:
 
 Clients authenticate with JWTs signed by the server's key.
 Create them with `atticusadm make-token` (see the [`atticusadm` CLI reference](CLI-atticusadm#atticusadm-make-token)), which reads the same `server.toml` as `atticusd`.
+To list and revoke them, see [Token management](Admin-Guide-Token-Management).
 
 ## Server modes
 
