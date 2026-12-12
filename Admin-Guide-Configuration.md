@@ -389,6 +389,7 @@ An HS256 secret is rotated the same way, using `openssl rand -base64 32` and `to
 | `ATTICUS_SERVER_TOKEN_RS256_PUBKEY_BASE64` | `[jwt.signing]` is not set | As `token-rs256-pubkey-base64`. |
 | `ATTICUS_SERVER_TOKEN_RS256_SECRET_BASE64` | `[jwt.signing]` is not set | As `token-rs256-secret-base64`. |
 | `ATTICUS_SERVER_TOKEN_HS256_SECRET_BASE64` | `[jwt.signing]` is not set | As `token-hs256-secret-base64`. |
+| `ATTICUS_LOG_FORMAT` | always (`atticusd` only) | `text` (default) or `json`: the format of the log lines on stdout. See [Observability](Admin-Guide-Observability#log-format). |
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | S3 storage without `[storage.credentials]` (one source of the AWS default chain) | S3 credentials. |
 
 An empty `TOKEN_*` variable counts as unset; an empty `CONFIG_BASE64` or `DATABASE_URL` counts as set.

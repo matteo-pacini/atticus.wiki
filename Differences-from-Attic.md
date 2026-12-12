@@ -100,6 +100,8 @@ The server's `api-endpoint` and `substituter-endpoint` get a trailing slash if t
 The server can export traces to an OpenTelemetry collector over OTLP/HTTP, configured with the standard `OTEL_*` environment variables and off unless an endpoint is set; Attic has no telemetry export.
 Spans are named after route templates rather than request paths, and no header, query string or body is exported.
 See [Observability](Admin-Guide-Observability).
+Log lines can be written as JSON, one object per line, with `ATTICUS_LOG_FORMAT=json`; Attic writes text only.
+See [Observability](Admin-Guide-Observability#log-format).
 
 ## Client behaviour
 

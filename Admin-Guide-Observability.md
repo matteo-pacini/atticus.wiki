@@ -76,3 +76,34 @@ Traces are the only signal: there are no metrics or log exports.
 - Request and response headers, including `Authorization` with its bearer token, and the presigned URLs of S3 redirects.
 - Query strings and request or response bodies.
 - The configuration, signing keys and token secrets.
+
+## Log format
+
+`atticusd` writes its log lines to stdout as human-readable text.
+For a log collector, set `ATTICUS_LOG_FORMAT=json` to get one JSON object per line instead:
+
+```json
+{"timestamp":"2026-12-11T22:39:59.690701Z","level":"INFO","message":"Found 0 caches subject to time-based garbage collection","target":"attic_server::gc","span":{"name":"run_time_based_garbage_collection"},"spans":[{"name":"run_garbage_collection_once"},{"name":"run_time_based_garbage_collection"}]}
+```
+
+The event's fields are at the top level, with `message`, `level`, `target` and `timestamp`.
+The span the event happened in is under `span`, with its name and fields.
+`spans` lists every span the event is in, outermost first, so a line logged while handling a request also carries the request span's `method`, `uri` and `http.route`, when `RUST_LOG` enables that span.
+
+| `ATTICUS_LOG_FORMAT` | Output |
+|---|---|
+| unset, empty or `text` | Text lines (the default). |
+| `json` | One JSON object per line. |
+| anything else | `atticusd` stops at startup with an error. |
+
+Values are matched without regard to case.
+`RUST_LOG` still selects which lines are written; the format does not change that, and it does not affect trace export.
+A few messages are printed directly to stderr rather than through the log, such as the version banner, `Listening on …`, migration progress and configuration warnings. They stay plain text in both formats.
+
+On NixOS:
+
+```nix
+{
+  systemd.services.atticd.environment.ATTICUS_LOG_FORMAT = "json";
+}
+```
