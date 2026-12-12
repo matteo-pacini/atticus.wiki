@@ -100,6 +100,10 @@ See [Observability](Admin-Guide-Observability).
 - `atticus cache configure` leaves a cache's retention period alone unless you ask to change it with `--retention-period` or `--reset-retention-period`, and only those flags need the retention permission.
   In Attic, any change, such as `--public`, reset a custom retention period to the global default.
 - `atticus login` and `atticus use` can no longer leave the netrc file empty.
+- **`atticus use` keeps the rest of your Nix netrc.** It edits `~/.config/nix/netrc` in place, preserving other entries, comments and `macdef` macros: it only sets the password for the cache's host, or adds an entry for it before `default`.
+  The file is replaced atomically, and a symlinked netrc stays a symlink.
+  In Attic, `attic use` rewrote the whole netrc from what it understood: it rejected comments before the first entry, turned comments and `macdef` macros into credentials, could move `default` in front of other entries, and turned a stray `machine` keyword into `default`.
+  Nothing needs doing; if `attic use` changed your netrc before, check it once for entries it may have altered.
 - **A stable default server.** With several servers in the client configuration and no `default-server`, a cache named without its server (`atticus push mycache …`) goes to the first server by name every time, and `atticus` warns that `default-server` should be set; a future version will make this an error.
   In Attic it went to whichever server came first in a randomly ordered map, which could differ from run to run.
   With a single server, it is used as before, and `atticus login` sets a default for the first server you add.
@@ -111,15 +115,6 @@ See [Observability](Admin-Guide-Observability).
 - `atticus push` rejects a store path whose name contains a comma, as Nix does: names may only contain `A-Za-z0-9` and `+-._?=`.
   In Attic, the name check wrongly allowed `,`. A real Nix store cannot contain such a path.
 - `atticus cache list` lists the caches a server lets you see (public ones, plus those your token has any permission on), and `atticus server list` lists the servers you have logged into.
-
-## `atticus use` keeps the rest of your Nix netrc
-
-**What changes for you:**
-
-- In attic, `attic use` rewrote the whole Nix netrc (`~/.config/nix/netrc`) from what it understood. It rejected comments before the first entry, turned comments and `macdef` macros into credentials, could move `default` in front of other entries, and turned a stray `machine` keyword into `default`.
-- In Atticus, `atticus use` edits the netrc in place, preserving other entries, comments and macdefs. It only sets the password for the cache's host, or adds an entry for it before `default`. The file is replaced atomically, and a symlinked netrc stays a symlink.
-
-**What to do:** nothing. If `attic use` changed your netrc before, check it once for entries it may have altered.
 
 ## NixOS
 

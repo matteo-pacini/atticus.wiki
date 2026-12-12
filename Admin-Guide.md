@@ -5,6 +5,7 @@ For a quick start, read the [Tutorial](Tutorial).
 - **[Deploying to NixOS](Admin-Guide-NixOS)** - Deploying to a NixOS machine with the `services.atticusd` module
 - **[Reverse proxy and TLS](Admin-Guide-Reverse-Proxy)** - Serving Atticus over HTTPS, and protecting the database connection
 - **[Chunking](Admin-Guide-Chunking)** - Configuring content-defined chunking for data deduplication
+- **[Observability](Admin-Guide-Observability)** - Exporting traces to an OpenTelemetry collector over OTLP/HTTP
 
 ## Overview
 
