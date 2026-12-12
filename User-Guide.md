@@ -51,6 +51,53 @@ It lists the caches your token can access in any way, plus the public ones.
 Without a token, it lists only the public caches.
 An older server that doesn't support listing caches gives the error `The server does not support listing caches; it may be older than this client`.
 
+## Using environment variables instead of logging in
+
+`atticus` can take a server from the environment instead of the configuration file.
+This is meant for CI and other throwaway environments: there is no `atticus login`, `atticus` writes no configuration of its own, and the token never appears on the command line.
+
+| Variable | Meaning |
+|---|---|
+| `ATTICUS_ENDPOINT` | The server's endpoint, such as `https://atticus.domain.tld/`. Setting it defines the server. |
+| `ATTICUS_TOKEN` | The access token. |
+| `ATTICUS_TOKEN_FILE` | A file containing the access token, read when it is needed. |
+| `ATTICUS_SERVER` | The server's name. Defaults to `env`. |
+
+Set at most one of `ATTICUS_TOKEN` and `ATTICUS_TOKEN_FILE`.
+With neither, requests are sent without a token, which is enough to read a public cache.
+Leading and trailing whitespace around the token, such as a trailing newline in the file, is ignored.
+
+When `ATTICUS_ENDPOINT` is set, its server is the **default server**: `atticus push foo ...` uses it, whatever `default-server` says in the configuration file.
+`<name>:foo`, where `<name>` is `ATTICUS_SERVER` (or `env` when that is unset), also refers to it, even if the configuration file has a server with that name.
+Any other `server:foo` still comes from the configuration file, so servers you logged into remain reachable by name.
+`atticus cache list` follows the same rule: without a server name, and with the environment server's name, it lists the caches on the environment's server.
+`atticus server list` lists only the servers in the configuration file.
+
+The server exists only while the variables are set: `atticus login` never saves it.
+`atticus use` works with it as usual, and writes the token to Nix's netrc file as it does for a logged-in server.
+
+These are errors rather than being ignored:
+- a variable that is empty or only whitespace, or whose value is not valid UTF-8;
+- both `ATTICUS_TOKEN` and `ATTICUS_TOKEN_FILE`;
+- `ATTICUS_TOKEN`, `ATTICUS_TOKEN_FILE` or `ATTICUS_SERVER` without `ATTICUS_ENDPOINT`.
+
+### In CI
+
+A GitHub Actions job that pushes its build to cache `foo`, with the token stored as the repository secret `ATTICUS_TOKEN`:
+
+```yaml
+- name: Build and push
+  env:
+    ATTICUS_ENDPOINT: https://atticus.domain.tld/
+    ATTICUS_TOKEN: ${{ secrets.ATTICUS_TOKEN }}
+  run: |
+    nix build .#default
+    nix run github:matteo-pacini/atticus#atticus-client -- push foo ./result
+```
+
+If the runner already has the token in a file, for example one written by a secrets manager, use `ATTICUS_TOKEN_FILE: /path/to/token` instead of `ATTICUS_TOKEN`.
+Use a token with only the permissions the job needs, such as `--push foo --pull foo`.
+
 ## Enabling a cache
 
 To configure Nix to automatically use cache `foo`:

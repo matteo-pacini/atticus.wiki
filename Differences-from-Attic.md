@@ -123,6 +123,8 @@ See [Observability](Admin-Guide-Observability).
   In Attic, the name check wrongly allowed `,`. A real Nix store cannot contain such a path.
 - `atticus cache list` lists the caches a server lets you see (public ones, plus those your token has any permission on), and `atticus server list` lists the servers you have logged into.
 - `atticus push` and `atticus watch-store` can also push derivers and build-time outputs (`--include-derivers`, `--include-outputs`), so a CI cache can serve `nix build` of a derivation; Attic lacks these flags.
+- The client can take its server from `ATTICUS_ENDPOINT` and `ATTICUS_TOKEN` or `ATTICUS_TOKEN_FILE`, with no `login` and no configuration file, for CI. Attic reads no such variables.
+- Tokens are trimmed, and a token that cannot be sent in an HTTP header, such as one containing a line break, is an error naming the server rather than a crash.
 
 ## NixOS
 
