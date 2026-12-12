@@ -182,6 +182,51 @@ It accepts `--include-derivers`, `--include-outputs`, `--ignore-upstream-cache-f
 It never pushes a new `.drv` file on its own account, so for `watch-store` `--include-outputs` only has an effect together with `--include-derivers`.
 The [`atticus` CLI reference](CLI-atticus) lists every command and flag.
 
+## Pinning paths
+
+Garbage collection deletes paths that nobody has pushed or pulled within the cache's retention period.
+To keep a path regardless, pin it:
+
+```bash
+atticus pin <cache> <name> <path>
+```
+
+- `<name>` names the pin within the cache: up to 50 ASCII letters, digits, `-` and `_`, starting with a letter or digit.
+- `<path>` is a store path, or a symlink to one such as `./result`. It must already be in the cache: push it first.
+
+A pin keeps the path **and its closure**: every path it references, directly or indirectly, that the cache holds when you pin it.
+Paths that are not in the cache at that moment (for example because an upstream cache serves them) are not covered, even if you push them later.
+Pin the same path again to refresh the pin.
+
+Pinning an existing name to another path moves the pin; the old path becomes subject to garbage collection again unless another pin keeps it.
+
+List the pins of a cache:
+
+```bash
+atticus pin --list <cache>
+```
+
+Remove a pin:
+
+```bash
+atticus unpin <cache> <name>
+```
+
+Removing a pin that does not exist succeeds.
+
+Permissions:
+
+| Action | Permission |
+|---|---|
+| Pin a path, re-pin the same path, list pins | `push` |
+| Point an existing pin at another path | `push` and `delete` |
+| Unpin | `delete` |
+
+`atticusadm make-token --delete <cache>` grants `delete`.
+A typical push-only CI token can pin, but not unpin or move a pin.
+
+Any token with `push` can create pins, and a pin keeps its paths from retention garbage collection until someone with `delete` unpins it.
+
 ## Using a cache without the CLI
 
 Nix itself does not need the `atticus` client to pull from an Atticus cache.

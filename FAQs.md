@@ -52,6 +52,11 @@ This is also the approach [`casync`](https://github.com/systemd/casync) has take
 You may have heard that [the Tvix store protocol](https://flokli.de/posts/2022-06-30-store-protocol/) chunks individual files instead of the NAR.
 The design of Atticus is driven by the desire to effectively utilize existing platforms with practical limitations, while looking forward to the future.
 
+## How do I keep a path from being garbage-collected?
+
+Pin it: `atticus pin <cache> <name> <path>`.
+See [Pinning paths](User-Guide#pinning-paths) in the User Guide.
+
 ## What happens if a chunk is corrupt/missing?
 
 When a chunk is deleted from the database, all dependent `.nar` will be deleted.

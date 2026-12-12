@@ -89,6 +89,12 @@ The server's `api-endpoint` and `substituter-endpoint` get a trailing slash if t
   In Attic, any version other than 0 was accepted and overwritten with 1, so an older server started on a directory written by a newer one silently downgraded the marker and used a layout it did not understand.
   In Atticus, a layout version newer than the server supports stops startup with a storage error naming the directory and both versions, and `VERSION` is left as it is.
   If you see this error, run the newer server version that wrote the directory, or restore the directory from a backup made for this version.
+- **Pinning.** `atticus pin` / `atticus unpin` keep a store path and its closure from garbage collection.
+  It is based on upstream attic PR https://github.com/zhaofengli/attic/pull/227 (unmerged), and its HTTP routes and JSON shapes match that PR. The differences:
+  a pin keeps the closure of the path as recorded when it is pinned, not only the path itself (after Yaroslav Bolyukin's follow-up design);
+  pointing an existing pin at another path needs the `delete` permission;
+  the CLI is `atticus pin` / `atticus unpin` / `atticus pin --list` rather than `pin create/destroy/list/get`.
+  See [Pinning paths](User-Guide#pinning-paths).
 
 ## Performance and reliability
 

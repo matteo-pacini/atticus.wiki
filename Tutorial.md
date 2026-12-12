@@ -278,6 +278,10 @@ Because of Atticus's global deduplication, garbage collection actually happens o
 2. **Global NAR Store**: Orphan NARs not referenced by any local cache then become eligible for deletion.
 3. **Global Chunk Store**: Finally, orphan chunks not referenced by any NAR become eligible for deletion. This time the storage space is actually freed and subsequent uploads of the same chunk will actually trigger an upload to the storage backend.
 
+Paths kept by a pin (`atticus pin`) are never deleted by time-based garbage collection, and neither is the rest of their closure in the cache.
+Unpin them (`atticus unpin`) to let them expire.
+See [Pinning paths](User-Guide#pinning-paths).
+
 ## Summary
 
 In just a few commands, we have:

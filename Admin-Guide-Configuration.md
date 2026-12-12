@@ -365,6 +365,10 @@ A cache can set its own period with `atticus cache configure <cache> --retention
 To run garbage collection once and exit, use `atticusd --mode garbage-collector-once`.
 In a split deployment, run exactly one `atticusd --mode garbage-collector`.
 
+Objects kept by a pin (see [Pinning paths](User-Guide#pinning-paths)) are exempt from the retention period.
+Pins of a soft-deleted cache keep nothing, so its objects still expire.
+Each run logs "Not deleting N pinned objects" per cache when pins kept expired objects (at the `info` level).
+
 ## JWT signing
 
 Access tokens are JWTs signed by the server.
