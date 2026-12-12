@@ -55,7 +55,7 @@ c65b841c-79ec-4b07-9958-79adcd2b0b08  bob    active   -                         
 
 - **STATUS** is `revoked` if a revocation applies, else `expired` once the token has expired, else `active`.
   It is computed with the same rule the server uses to reject tokens.
-  A revoked token stays `revoked` after it expires.
+  A token revoked by subject or all tokens stays `revoked` after it expires; one revoked by its jti shows as `expired` once that revocation is pruned, by the first garbage collection more than a day after the token expires.
 - **VIA** names the revocation: `jti` (this token), `sub<T` (every token of the subject issued before T) or `all<T` (every token issued before T).
 - **PERMISSIONS** abbreviates each cache pattern's rights: `r` pull, `w` push, `d` delete, `cc` create cache, `cr` configure cache, `cq` configure retention/quota, `cd` destroy cache.
 - `--json` prints an array with every recorded field (times in unix seconds, the permission map exactly as in the token); the note about unlisted tokens then goes to stderr, so stdout stays valid JSON.
@@ -116,3 +116,9 @@ atticusadm list-revocations
 ```
 
 Prints every stored revocation: its scope (`all`, `sub` or `jti`), target, cutoff, expiry, when it was written and its reason.
+
+A revocation of a single token (`jti`) is only needed until the token expires.
+Garbage collection deletes it on its first run more than a day after the token expired; the day of margin covers clock skew between hosts.
+Until then it stays stored, so `list-tokens` keeps showing the token as `revoked`; after that, the token shows as `expired`.
+With periodic garbage collection disabled (`interval = "0s"` under `[garbage-collection]`), these revocations are kept until `atticusd --mode garbage-collector-once` runs.
+Subject and all-token revocations are never pruned: they stay until unrevoked.
