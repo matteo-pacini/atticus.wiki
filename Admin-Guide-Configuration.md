@@ -396,3 +396,5 @@ An empty `TOKEN_*` variable counts as unset; an empty `CONFIG_BASE64` or `DATABA
 Compatibility note: each `ATTICUS_SERVER_*` variable above also has a deprecated `ATTIC_SERVER_*` name from Attic.
 The old name still works, with a warning on stderr, and is ignored (also with a warning) when the new one is set.
 See [Migrating from Attic](Migrating-from-Attic#server-environment-variables).
+
+The standard OpenTelemetry variables (`OTEL_*`) turn on and configure trace export; see [Observability](Admin-Guide-Observability).

@@ -88,6 +88,12 @@ The server's `api-endpoint` and `substituter-endpoint` get a trailing slash if t
 - PostgreSQL peer authentication works again for database URLs without a user name.
 - The server recognises HTTPS behind reverse proxies that send the forwarded protocol in upper case.
 
+## Observability
+
+The server can export traces to an OpenTelemetry collector over OTLP/HTTP, configured with the standard `OTEL_*` environment variables and off unless an endpoint is set; Attic has no telemetry export.
+Spans are named after route templates rather than request paths, and no header, query string or body is exported.
+See [Observability](Admin-Guide-Observability).
+
 ## Client behaviour
 
 - Server endpoints with a path prefix, such as `https://example.com/cache`, work, with or without a trailing slash.

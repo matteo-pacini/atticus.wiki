@@ -10,6 +10,7 @@
   - [Deploying to NixOS](Admin-Guide-NixOS)
   - [Reverse proxy and TLS](Admin-Guide-Reverse-Proxy)
   - [Chunking](Admin-Guide-Chunking)
+  - [Observability](Admin-Guide-Observability)
 
 **Coming from Attic**
 - [Migrating from Attic](Migrating-from-Attic)
