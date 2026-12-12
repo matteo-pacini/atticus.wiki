@@ -49,6 +49,9 @@ Back up the database before switching if you may want to go back.
   Now a client that may not see the cache gets `401`, one that may see it but not pull gets `403`, and a client allowed to pull gets `200` or `404` as before.
 - The server rejects uploads whose path information would corrupt the narinfo it serves, such as a store path, deriver or reference containing a newline or another control character, or a store path that does not match the hash being uploaded.
   In Attic these fields were stored unchecked and written verbatim into the signed narinfo. Pushes from `atticus push` are unaffected.
+- **Uploads are authorised before the server reads them.** A push without a token is refused with `401`, and a push with a token that grants push on no cache with `403`, before any of the upload is read; the full per-cache permission check still runs once the upload information is read, and deduplication reads at most the declared NAR size.
+  In Attic the server read the upload information, up to 1 MiB of the request body, before checking permissions, for any client, anonymous included, and hashed the whole request body when it deduplicated a NAR, however much the client sent.
+  An anonymous push to a public cache now gets `401` instead of `403`; pushes with a valid push token work as before.
 - A narinfo or NAR request with an invalid store path hash in its URL gets `400 Bad Request`, with `"error": "InvalidStorePathHash"` in the JSON body, and is not logged as a server error.
   In Attic it got `500 Internal Server Error` and an error in the server log, so any client could fill the log with its own bad input.
 
