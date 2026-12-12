@@ -42,6 +42,8 @@ Back up the database before switching if you may want to go back.
   Now a client that may not see the cache gets `401`, one that may see it but not pull gets `403`, and a client allowed to pull gets `200` or `404` as before.
 - The server rejects uploads whose path information would corrupt the narinfo it serves, such as a store path, deriver or reference containing a newline or another control character, or a store path that does not match the hash being uploaded.
   In Attic these fields were stored unchecked and written verbatim into the signed narinfo. Pushes from `atticus push` are unaffected.
+- A narinfo or NAR request with an invalid store path hash in its URL gets `400 Bad Request`, with `"error": "InvalidStorePathHash"` in the JSON body, and is not logged as a server error.
+  In Attic it got `500 Internal Server Error` and an error in the server log, so any client could fill the log with its own bad input.
 
 ## Configuration
 
@@ -130,6 +132,9 @@ See [Observability](Admin-Guide-Observability#log-format).
 - `atticus push` and `atticus watch-store` can also push derivers and build-time outputs (`--include-derivers`, `--include-outputs`), so a CI cache can serve `nix build` of a derivation; Attic lacks these flags.
 - The client can take its server from `ATTICUS_ENDPOINT` and `ATTICUS_TOKEN` or `ATTICUS_TOKEN_FILE`, with no `login` and no configuration file, for CI. Attic reads no such variables.
 - Tokens are trimmed, and a token that cannot be sent in an HTTP header, such as one containing a line break, is an error naming the server rather than a crash.
+- `atticus use` refuses to write a token of 4096 bytes or more into Nix's netrc, which libcurl would silently ignore, leaving a private cache looking empty; `--allow-long-token` overrides it, and `atticusadm make-token` warns about such a token.
+  Attic writes it unchecked.
+  See [Enabling a cache](User-Guide#enabling-a-cache).
 
 ## NixOS
 

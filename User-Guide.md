@@ -109,6 +109,14 @@ atticus use foo
 This adds the cache's substituter URL and public key to your `~/.config/nix/nix.conf`.
 If the server entry has a token, `atticus use` also writes it to `~/.config/nix/netrc` and sets `netrc-file` in `nix.conf`, so Nix can pull from a private cache.
 
+> **Token length.** Nix reads cache credentials only from netrc, and libcurl
+> ignores a netrc password of 4096 bytes or more. Nix then sends no credentials
+> at all, so a private cache answers 401 and looks empty. `atticus use` refuses
+> to write such a token. Mint a token with fewer cache patterns instead: one
+> wildcard such as `team-*` replaces many cache names. `--allow-long-token`
+> writes it anyway, for clients that don't read it through Nix's netrc.
+> `atticusadm make-token` warns on stderr when it mints a token that long.
+
 If you wish to configure Nix manually, you can view the binary cache endpoint and the cache public key:
 
 ```console
