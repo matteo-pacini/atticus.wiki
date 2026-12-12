@@ -184,7 +184,13 @@ Use this command to [generate new tokens](CLI-atticusadm#atticusadm-make-token) 
 
 ```bash
 sudo atticusd-atticusadm make-token --sub alice --validity '3 months' --pull 'alice-*' --push 'alice-*'
+sudo atticusd-atticusadm list-tokens
+sudo atticusd-atticusadm revoke-token --sub alice
 ```
+
+The wrapper runs atticusadm in a transient systemd unit with the service's settings, including its state directory.
+Most commands open the server's database, so on SQLite running `atticusadm` directly as another user can fail or leave files the server cannot write.
+See [Token management](Admin-Guide-Token-Management) and [Cache key encryption](Admin-Guide-Cache-Key-Encryption).
 
 The `atticd-atticadm` wrapper is still installed, but it is deprecated: it prints a warning and runs `atticusd-atticusadm`.
 

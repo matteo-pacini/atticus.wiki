@@ -81,7 +81,7 @@ atticusadm revoke-token (--jti <ID|PREFIX> | --sub <SUB> | --all | --token <JWT|
 ```
 
 A revoked token is treated exactly like no token: public caches stay readable, private ones are refused.
-Running servers apply a revocation within about 10 seconds.
+Running servers apply a revocation within about 10 seconds (see [When a revocation takes effect](#when-a-revocation-takes-effect)).
 
 - `--jti <ID|PREFIX>` revokes one recorded token, given its JWT ID from `list-tokens` or a unique prefix of at least 8 characters (`revoke-token --jti 050983aa`).
   An ambiguous or unknown prefix is refused, and an expired token needs no revocation.
@@ -97,8 +97,24 @@ Running servers apply a revocation within about 10 seconds.
   The output says how many recorded active tokens were revoked; tokens that are not recorded may be revoked too.
   `--before T` revokes only tokens issued before T (at most one second in the future).
 - `--token -` reads a token on stdin (keeping it out of shell history) and revokes it by its jti, for tokens that are not recorded.
-  The token must be valid for this server; an expired token needs no revocation.
+  The token must be valid for this server and carry a jti; an expired token needs no revocation.
 - `--dry-run` shows the stored and the resulting revocation, and the number of recorded tokens it would revoke, without writing anything.
+
+### When a revocation takes effect
+
+Revocations are enforced by every running `atticusd` that serves the API (`monolithic` and `api-server` modes).
+Each server keeps a copy of the revocation list in memory and checks the database for changes every 10 seconds, so `revoke-token` and `unrevoke-token` apply to new requests within about 10 seconds on every server, with no restart.
+A token is checked when a request starts, so a download or upload that was already in progress when the token was revoked finishes normally.
+Requests never query the database for revocations.
+
+A revoked token is treated exactly like an invalid or expired one: the request continues as anonymous.
+It can still read public caches, and gets the same `401 Unauthorized` (or `403 Forbidden`) as a request without a token everywhere else.
+The server logs each use of a revoked token at `info` level with its `sub` and `jti`; the client gets no "revoked" message.
+
+The check fails closed.
+If a server cannot load the revocation list when it starts, or cannot refresh it for more than 120 seconds (for example because the database is unreachable), it treats every token as anonymous until a refresh succeeds.
+It logs an error when it first rejects a token for this reason (or at startup, if the first load fails), and again once a refresh succeeds.
+An `api-server` started against a database that has not been migrated stays in this state: run `atticusd --mode db-migrations` first.
 
 ## Undoing a revocation: `unrevoke-token`
 
@@ -108,6 +124,7 @@ atticusadm unrevoke-token (--sub <SUB> | --all | --jti <ID>) [--dry-run]
 
 Deletes a revocation, for example after a mistaken `--all`.
 `--jti` takes the full JWT ID.
+Like a revocation, this reaches running servers within about 10 seconds.
 
 ## Listing revocations: `list-revocations`
 
