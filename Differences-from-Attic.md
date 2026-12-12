@@ -118,6 +118,7 @@ See [Observability](Admin-Guide-Observability).
 - `atticus push` rejects a store path whose name contains a comma, as Nix does: names may only contain `A-Za-z0-9` and `+-._?=`.
   In Attic, the name check wrongly allowed `,`. A real Nix store cannot contain such a path.
 - `atticus cache list` lists the caches a server lets you see (public ones, plus those your token has any permission on), and `atticus server list` lists the servers you have logged into.
+- `atticus push` and `atticus watch-store` can also push derivers and build-time outputs (`--include-derivers`, `--include-outputs`), so a CI cache can serve `nix build` of a derivation; Attic lacks these flags.
 
 ## NixOS
 

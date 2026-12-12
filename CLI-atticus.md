@@ -96,6 +96,12 @@ Options:
       --no-closure
           Push the specified paths only and do not compute closures
 
+      --include-outputs
+          For derivations, include their outputs
+
+      --include-derivers
+          Include the derivers of every path in the closure
+
       --ignore-upstream-cache-filter
           Ignore the upstream cache filter
 
@@ -327,6 +333,12 @@ Arguments:
           This can be either `servername:cachename` or `cachename` when using the default server.
 
 Options:
+      --include-outputs
+          For derivations, include their outputs
+
+      --include-derivers
+          Include the derivers of every path in the closure
+
       --ignore-upstream-cache-filter
           Ignore the upstream cache filter
 

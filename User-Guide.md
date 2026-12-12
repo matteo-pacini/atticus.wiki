@@ -101,8 +101,12 @@ Useful options:
 
 - `--stdin` reads the paths to push from standard input, one per line, instead of from the arguments.
 - `--no-closure` pushes only the given paths, not their dependencies.
+- `--include-derivers` also pushes the deriver (`.drv` file) of every path in the closure, with the `.drv`'s own closure, if it is still in the local store.
+- `--include-outputs` also pushes the outputs, present in the local store, of every `.drv` in the closure.
 - `--ignore-upstream-cache-filter` also pushes paths signed by the cache's upstream keys (by default `cache.nixos.org-1`), which are otherwise skipped.
 - `-j`/`--jobs` sets the number of parallel uploads (default 5).
+
+Together, `--include-derivers --include-outputs` push the whole build-time closure that is in the local store, so that a CI cache can serve `nix build` of a derivation and not only its runtime closure.
 
 To push every new path as it appears in the local Nix store, keep this running:
 
@@ -110,7 +114,8 @@ To push every new path as it appears in the local Nix store, keep this running:
 atticus watch-store foo
 ```
 
-It accepts `--ignore-upstream-cache-filter` and `-j` too.
+It accepts `--include-derivers`, `--include-outputs`, `--ignore-upstream-cache-filter` and `-j` too.
+It never pushes a new `.drv` file on its own account, so for `watch-store` `--include-outputs` only has an effect together with `--include-derivers`.
 The [`atticus` CLI reference](CLI-atticus) lists every command and flag.
 
 ## Using a cache without the CLI
