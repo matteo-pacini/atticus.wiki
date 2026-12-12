@@ -54,7 +54,7 @@ c65b841c-79ec-4b07-9958-79adcd2b0b08  bob    active   -                         
 ```
 
 - **STATUS** is `revoked` if a revocation applies, else `expired` once the token has expired, else `active`.
-  It is computed with the same rule the server will use to reject tokens.
+  It is computed with the same rule the server uses to reject tokens.
   A revoked token stays `revoked` after it expires.
 - **VIA** names the revocation: `jti` (this token), `sub<T` (every token of the subject issued before T) or `all<T` (every token issued before T).
 - **PERMISSIONS** abbreviates each cache pattern's rights: `r` pull, `w` push, `d` delete, `cc` create cache, `cr` configure cache, `cq` configure retention/quota, `cd` destroy cache.
@@ -80,7 +80,8 @@ atticusadm revoke-token (--jti <ID|PREFIX> | --sub <SUB> | --all | --token <JWT|
                         [--before <RFC3339>] [--reason <TEXT>] [--dry-run]
 ```
 
-Revocations are recorded in the database; `atticusd` does not enforce them yet.
+A revoked token is treated exactly like no token: public caches stay readable, private ones are refused.
+Running servers apply a revocation within about 10 seconds.
 
 - `--jti <ID|PREFIX>` revokes one recorded token, given its JWT ID from `list-tokens` or a unique prefix of at least 8 characters (`revoke-token --jti 050983aa`).
   An ambiguous or unknown prefix is refused, and an expired token needs no revocation.

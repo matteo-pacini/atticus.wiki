@@ -35,7 +35,7 @@ Back up the database before switching if you may want to go back.
 - New tokens record when they were issued, in preparation for token revocation.
 - **Token registry and revocation.** `atticusadm make-token` gives each token a random `jti` and records it in the database (subject, permissions, issuer and audiences, times, an optional note), never the token itself, its signature or a hash of it.
   It therefore needs the server's database, unless `--no-record` is given.
-  New subcommands `list-tokens`, `revoke-token`, `unrevoke-token` and `list-revocations` list tokens and record revocations; the server does not enforce revocations yet.
+  New subcommands `list-tokens`, `revoke-token`, `unrevoke-token` and `list-revocations` list and revoke tokens; a revoked token is treated as no token, and running servers apply a revocation within about 10 seconds.
   See [Token management](Admin-Guide-Token-Management).
 - A client without pull permission on a private cache gets the same answer whether or not a store path, or the cache itself, exists, so it can no longer probe which paths the cache holds.
   In Attic it got `401` for a path the cache held and `404` for one it did not.
