@@ -14,7 +14,7 @@ To serve it over HTTPS, terminate TLS in a reverse proxy such as NGINX or Caddy 
 - **Set `X-Forwarded-Proto`** to the scheme the client used.
 - **Do not limit the request body size below your largest NAR.**
   `atticus push` uploads each store path in a single `PUT` request whose body is the whole uncompressed NAR, streamed with chunked transfer encoding.
-  The path's metadata travels in a header or, when it is large, in a JSON preamble before the NAR (at most `max-nar-info-size`, 1 MiB by default).
+  The path's metadata, at most `max-nar-info-size` (1 MiB by default), travels in a header or, when it is large, in a JSON preamble before the NAR.
   `atticusd` itself does not limit the size of that body, and a single NAR can be several gigabytes.
   A smaller proxy limit makes pushes of large paths fail with `413 Request Entity Too Large`.
 

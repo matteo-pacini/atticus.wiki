@@ -56,7 +56,7 @@ api-endpoint = "https://cache.example.com/"
 | Key | Default | Meaning |
 |---|---|---|
 | `listen` | `"[::]:8080"` | Socket address to listen on. `atticusd -l`/`--listen` overrides it. |
-| `allowed-hosts` | `[]` | Accepted `Host` headers. Requests with any other `Host` are rejected. An empty list accepts every host. The match is exact, so include the port if clients send one (`"localhost:8080"`). |
+| `allowed-hosts` | `[]` | Accepted `Host` headers. Requests with any other `Host` are rejected. An empty list accepts every host. Case is ignored, but the port is part of the match, so include it if clients send one (`"localhost:8080"`). |
 | `api-endpoint` | unset | The public URL of the API, which the server gives to clients. A trailing `/` is added if missing. |
 | `substituter-endpoint` | `api-endpoint` | The public base URL of the binary caches, if it differs from the API, for example behind a CDN. A trailing `/` is added if missing. |
 
@@ -176,8 +176,31 @@ secret_access_key = "…"
 | `path` | local | Directory that holds all files (required). |
 | `region` | s3 | Region (required). |
 | `bucket` | s3 | Bucket name (required). |
-| `endpoint` | s3 | Custom endpoint, for S3-compatible services. Unset means AWS. |
+| `endpoint` | s3 | Custom endpoint, for S3-compatible services. Unset means AWS, or the endpoint the AWS SDK reads from `AWS_ENDPOINT_URL_S3`, `AWS_ENDPOINT_URL` or the AWS config file. Must be a URL without a username or password, wherever it is set: presigned download URLs copy it unless `public-endpoint` is set. |
+| `public-endpoint` | s3 | Endpoint used only in presigned download URLs, the redirects clients follow. Unset means `endpoint`. Uploads, streamed downloads and deletes always use `endpoint`. Path-style, like `endpoint`. Must be a URL without a username or password. See [S3 public endpoint and streaming](#s3-public-endpoint-and-streaming). |
+| `prefer-stream` | s3 | `false` (default): a single-chunk NAR download redirects the client to a presigned URL. `true`: the server fetches it from S3 and streams it. NARs of several chunks are always streamed. |
 | `credentials.access_key_id`, `credentials.secret_access_key` | s3 | Static keys. Optional: see [S3 credentials](#s3-credentials). |
+
+### S3 public endpoint and streaming
+
+A NAR stored as one chunk is served by redirecting the client to a presigned S3 URL, valid for 600 seconds.
+That URL points at `endpoint`. If `endpoint` is an address only the server can reach (localhost, a cluster-internal
+service, a VPC endpoint), clients cannot fetch those downloads. Two optional keys fix this:
+
+- `public-endpoint`: presign for an address clients can reach. Downloads still go straight to S3.
+- `prefer-stream = true`: the server streams the download itself, so clients never contact S3. This costs the server's bandwidth.
+
+```toml
+[storage]
+type = "s3"
+region = "garage"
+bucket = "atticus"
+endpoint = "http://127.0.0.1:3900"          # what atticusd uses
+public-endpoint = "https://s3.example.com"  # what clients are redirected to
+```
+
+A presigned URL signs the `Host` header. A reverse proxy in front of `public-endpoint` must pass the original `Host`
+through, and the S3 service must accept requests for that host.
 
 ### Google Cloud Storage
 
@@ -199,8 +222,8 @@ credentials-file = "/run/credentials/atticd.service/gcs.json"
 |---|---|---|
 | `bucket` | yes | The bucket name. |
 | `credentials-file` | no | Path to a service account key JSON file. It is read when the server first uses storage. |
-| `endpoint` | no | A custom endpoint instead of `https://storage.googleapis.com`, for example an emulator or Private Service Connect. Signed download URLs point at it too. |
-| `grpc-endpoint` | no | A custom endpoint for the gRPC API, which Atticus uses to delete objects. Defaults to `endpoint`. Set it only if gRPC is served elsewhere, as with an emulator. |
+| `endpoint` | no | A custom endpoint instead of `https://storage.googleapis.com`, for example an emulator or Private Service Connect. Signed download URLs point at it too. Must be a URL without a username or password. |
+| `grpc-endpoint` | no | A custom endpoint for the gRPC API, which Atticus uses to delete objects. Defaults to `endpoint`. Set it only if gRPC is served elsewhere, as with an emulator. Must be a URL without a username or password. |
 
 **Credentials.** Without `credentials-file`, Atticus uses Application Default Credentials, in this order:
 the file named by `GOOGLE_APPLICATION_CREDENTIALS`, the gcloud ADC file
@@ -327,6 +350,8 @@ max-size = 262144          # 256 KiB
 | `avg-size` | Preferred average chunk size, in bytes. |
 | `max-size` | Preferred maximum chunk size, in bytes. |
 
+While chunking is enabled (`nar-size-threshold` is not `0`), the server refuses to load sizes that are not `0 < min-size <= avg-size <= max-size` with `min-size < max-size`. With chunking disabled the sizes are not checked.
+
 Changing these values on a server with data lowers deduplication for a while, because new chunk boundaries no longer match the stored chunks.
 See [Chunking](Admin-Guide-Chunking).
 
@@ -368,6 +393,14 @@ In a split deployment, run exactly one `atticusd --mode garbage-collector`.
 Objects kept by a pin (see [Pinning paths](User-Guide#pinning-paths)) are exempt from the retention period.
 Pins of a soft-deleted cache keep nothing, so its objects still expire.
 Each run logs "Not deleting N pinned objects" per cache when pins kept expired objects (at the `info` level).
+
+Uploads interrupted by a crash or restart of `atticusd` leave unfinished NARs and chunks behind.
+Each run deletes those that have shown no sign of life for 24 hours, and their files in storage.
+An upload that is still running is never collected, however long it takes: it refreshes its unfinished rows every hour.
+Chunks that such an upload had already finished, or shared with existing NARs, may stay held and are not collected.
+
+On S3, an upload interrupted by a crash can also leave an incomplete multipart upload in the bucket, which `atticusd` cannot see.
+Add a lifecycle rule that aborts incomplete multipart uploads (e.g. `AbortIncompleteMultipartUpload` after 2 days).
 
 ## JWT signing
 
@@ -450,7 +483,7 @@ See [Cache key encryption](Admin-Guide-Cache-Key-Encryption) for each key, the e
 
 | Key | Default | Meaning |
 |---|---|---|
-| `max-nar-info-size` | `1048576` (1 MiB) | Maximum size, in bytes, of the path information a client sends with an upload. It does not limit the size of the NAR itself. |
+| `max-nar-info-size` | `1048576` (1 MiB) | Maximum size, in bytes, of the path information a client sends with an upload, in a header or in a preamble before the NAR. It does not limit the size of the NAR itself. |
 | `soft-delete-caches` | `false` | Mark destroyed caches as deleted instead of removing them. A soft-deleted cache's name cannot be reused while its records remain. |
 | `require-proof-of-possession` | `true` | Make a client upload a NAR in full even if the server already has it. With `false`, knowing the NAR hash is enough to add an existing NAR to a cache. See [FAQs](FAQs). |
 

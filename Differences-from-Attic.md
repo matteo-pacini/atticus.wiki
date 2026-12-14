@@ -86,12 +86,17 @@ The server's `api-endpoint` and `substituter-endpoint` get a trailing slash if t
   In Attic, a `default-retention-period` of about 68 years or more overflowed, and garbage collection then deleted every object in caches without their own period.
   Exactly 2³² seconds silently turned garbage collection off.
   In Atticus, any period means "keep objects for that long"; a period too large to represent keeps everything.
+- **Interrupted uploads are cleaned up.** In Attic, a NAR or chunk whose upload was cut short by a crash or restart stayed in the database and in storage forever.
+  Atticus's garbage collection deletes them once they have shown no sign of life for 24 hours; uploads still running refresh theirs and are never collected.
 - The S3 backend no longer probes EC2 instance metadata for the region, which slowed startup and cross-region downloads off EC2.
   Set `region` in the S3 configuration, as before.
   Instance-role credentials still work: without `[storage.credentials]`, the metadata service remains the last source of the AWS credential chain.
 - **Native Google Cloud Storage.** Atticus can store data in GCS through the GCS API (`type = "gcs"`), authenticating with a service
   account key or Application Default Credentials. Upstream attic reaches GCS only through its S3-interoperability API with HMAC keys.
   Database rows that point at GCS data cannot be read by upstream attic or by older Atticus.
+- **S3 behind a private address.** Atticus can presign S3 download URLs for a separate `public-endpoint`, or stream S3
+  downloads through the server (`prefer-stream`) instead of redirecting. Upstream attic always redirects clients to the
+  endpoint it uses itself, so clients that cannot reach that endpoint cannot download.
 - **Native Azure Blob Storage.** Atticus can store data in an Azure Blob Storage container (`type = "azure"`), authenticating with an
   account key, a managed identity, workload identity or an Entra application, and redirects downloads to short-lived SAS URLs.
   Upstream attic has no Azure support. Database rows that point at Azure data cannot be read by upstream attic or by older Atticus.
