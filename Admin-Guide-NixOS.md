@@ -76,6 +76,7 @@ You can import the module in one of two ways:
 
 - Ad-hoc: Import the `nixos/atticusd.nix` from [the repository](https://github.com/matteo-pacini/atticus).
 - Flakes: Add `github:matteo-pacini/atticus` as an input, then import `atticus.nixosModules.atticusd`.
+  To stay on a release rather than follow `main`, pin the input to its tag: `atticus.url = "github:matteo-pacini/atticus/v2026.12.13";`.
 
 Importing `nixosModules.atticusd` (or the deprecated `nixosModules.atticd`, or `nixos/atticusd.nix` by path) disables the `services.atticd` module that ships with nixpkgs.
 You cannot use both.

@@ -4,6 +4,8 @@ Let's spin up Atticus in just 15 minutes (yes, it works on macOS too!):
 $ nix shell github:matteo-pacini/atticus
 ```
 
+This uses the latest `main`. To use a release instead, add its tag, for example `nix shell github:matteo-pacini/atticus/v2026.12.13`; the [releases page](https://github.com/matteo-pacini/atticus/releases) also has static Linux binaries.
+
 Simply run `atticusd` to start the server in monolithic mode with a SQLite database and local storage.
 On the first run, with no configuration, it writes `~/.config/atticus/server.toml` and keeps its data in `~/.local/share/atticus`:
 

@@ -25,6 +25,8 @@ Want to try it? [Start your own Atticus server](Tutorial) in 15 minutes.
 - [FAQs](FAQs).
 
 These pages describe the current `main` branch.
+Releases are tagged by date (CalVer, for example `v2026.12.13`); each [release](https://github.com/matteo-pacini/atticus/releases) lists its changes and has static Linux binaries with SHA-256 checksums.
+To use a release with Nix, add its tag to the flake reference: `github:matteo-pacini/atticus/v2026.12.13`.
 
 ## Goals
 

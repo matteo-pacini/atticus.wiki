@@ -187,6 +187,10 @@ The static client still talks to the local nix-daemon.
 By design, the static client is not position-independent, so it has no ASLR: the static libstdc++ that libnixstore needs is not PIC.
 Static builds are not available on macOS: Apple doesn't support statically linked executables, and nixpkgs doesn't build its static package set on Darwin.
 
+**Releases.** Atticus is released as date-tagged versions (CalVer, such as `v2026.12.13`), so a flake input or `nix shell` can pin a tested state instead of following `main`.
+Each [GitHub release](https://github.com/matteo-pacini/atticus/releases) has its notes and the static client and server for x86_64-linux and aarch64-linux, with SHA-256 checksums.
+The crates' own version numbers stay at 0.1.0.
+
 **Nix 2.34 or newer.** Atticus links against libnixstore: building it needs the Nix development libraries (`nix-store` and `nix-main` via pkg-config), version 2.34 or newer, and a C++23 compiler; the flake's dev shell provides both.
 Upstream attic accepts Nix 2.24.
 Every maintained NixOS release ships Nix 2.34 or newer.
