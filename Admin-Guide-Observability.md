@@ -63,7 +63,7 @@ Set the variables on the `atticd` service, and put anything secret in the enviro
   Its name is the method and the route template, such as `GET /{cache}/nar/{path}` or `PUT /_api/v1/upload-path`, so the set of names stays small.
   A request that matches no route is named after its method only.
   Its attributes are `method`, `uri` (the path, which includes the cache name and store hash, but no query string), `version`, `http.route` and `http.response.status_code`.
-- The server's own spans inside requests and background work, such as `get_missing_paths`, `upload_path`, `get_store_path_info`, `get_nar`, `create_cache` and the garbage collection passes (`run_garbage_collection_once`, `run_time_based_garbage_collection`, `run_reap_orphan_nars`, `run_reap_orphan_chunks`), as children of their request span.
+- The server's own spans inside requests and background work, such as `get_missing_paths`, `upload_path`, `get_store_path_info`, `get_nar`, `create_cache` and the garbage collection passes (`run_garbage_collection_once`, `run_time_based_garbage_collection`, `run_reap_orphan_nars`, `run_reap_stale_pending_uploads`, `run_reap_orphan_chunks`, `run_prune_token_revocations`), as children of their request span.
 - Log events at `info` and above inside those spans, as span events.
 - Timing and source attributes added by the tracing bridge: busy and idle time, code location and thread.
 
