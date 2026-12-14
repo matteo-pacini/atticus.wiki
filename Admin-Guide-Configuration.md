@@ -41,7 +41,7 @@ How keys are checked:
 - An unknown top-level key is an error.
 - An unknown key inside a table (`[database]`, `[storage]`, `[chunking]`, `[compression]`, `[garbage-collection]`, `[jwt]`) is ignored with a warning: `warning: ignoring unknown key … in …; unknown keys will be rejected in a future version`.
 
-Required: the `[database]`, `[storage]` and `[chunking]` tables, and a JWT signing key in `[jwt.signing]` or the environment.
+Required: the `[database]`, `[storage]` and `[chunking]` tables, and a JWT signing key in `[jwt.signing]` or the environment (`--mode check-config` accepts a configuration without one; see [JWT signing](#jwt-signing)).
 Everything else has a default.
 
 ## Listening and endpoints
@@ -404,68 +404,154 @@ Add a lifecycle rule that aborts incomplete multipart uploads (e.g. `AbortIncomp
 
 ## JWT signing
 
-Access tokens are JWTs signed by the server.
+Choose the algorithm with `token-algorithm` in `[jwt.signing]`, and give either the secret (`token-secret-base64`, which signs and verifies) or, for a server that only verifies, the public key (`token-pubkey-base64`). Each can come from the environment instead: `ATTICUS_SERVER_TOKEN_ALGORITHM`, `ATTICUS_SERVER_TOKEN_SECRET_BASE64`, `ATTICUS_SERVER_TOKEN_PUBKEY_BASE64`; a value in the config file takes precedence.
+
+```toml
+[jwt.signing]
+token-algorithm = "ml-dsa-44"   # hs256 | ml-dsa-44 | rs256 (deprecated)
+token-secret-base64 = "…"       # signs and verifies
+# or, for ml-dsa-44 and rs256, to only verify:
+# token-pubkey-base64 = "…"
+```
+
+| `token-algorithm` | Secret | Public key |
+|---|---|---|
+| `hs256` (recommended) | ≥ 32 random bytes | none: HS256 is symmetric |
+| `ml-dsa-44` | the 32-byte seed | the raw 1312-byte public key |
+| `rs256` (**deprecated**) | RSA private key PEM, 2048-4096 bits, exponent 65537 | RSA public key PEM |
+
+`token-algorithm` has no default: set it (or `ATTICUS_SERVER_TOKEN_ALGORITHM`) whenever `token-secret-base64` or `token-pubkey-base64` is set, in the file or the environment.
+
+All values are base64-encoded (`base64 -w0`). Generate a key with atticusadm:
+
+```sh
+atticusadm generate-jwt-key --algorithm ml-dsa-44 --secret-file atticusd.env   # or --algorithm hs256
+```
+
+It writes the secret to a new file with mode 0600 (it never overwrites one), as the environment variables `ATTICUS_SERVER_TOKEN_ALGORITHM` and `ATTICUS_SERVER_TOKEN_SECRET_BASE64`, ready for a systemd `EnvironmentFile`. For ML-DSA-44 it prints the `[jwt.signing]` block of a server that only verifies tokens, with `token-pubkey-base64`, and then the same key as a `jwt.also-verify` entry (see below); use one or the other. With `--secret-file -` it prints the secret to standard output instead. It needs no configuration. It does not make RS256 keys.
+
+`atticusadm show-jwt-public-key` prints both blocks for the configured key, or, with `--key-file <file> --algorithm <ml-dsa-44|rs256>`, for a base64 private key in a file. For RS256 it prints the public key PEM, base64-encoded.
+
+Without atticusadm, use OpenSSL:
+
+```sh
+# hs256, or an ml-dsa-44 seed: any 32 random bytes
+openssl rand -base64 32
+# ml-dsa-44 seed and public key together (OpenSSL 3.5 or later)
+openssl genpkey -algorithm ML-DSA-44 -provparam ml-dsa.output_formats=seed-only -outform DER -out k.der
+tail -c 32 k.der | base64 -w0                                                        # token-secret-base64
+openssl pkey -in k.der -inform DER -pubout -outform DER | tail -c 1312 | base64 -w0  # token-pubkey-base64
+rm k.der
+```
+
+macOS's `/usr/bin/openssl` is LibreSSL, which has no ML-DSA: use OpenSSL from nixpkgs, or atticusadm.
+
+The older keys `token-hs256-secret-base64`, `token-rs256-secret-base64` and `token-rs256-pubkey-base64` keep working, and so do their variables.
+They are read only when no key or variable of the `token-algorithm` form is set: an older key in `[jwt.signing]` is used, or else the first that is set of `ATTICUS_SERVER_TOKEN_RS256_PUBKEY_BASE64`, `ATTICUS_SERVER_TOKEN_RS256_SECRET_BASE64` and `ATTICUS_SERVER_TOKEN_HS256_SECRET_BASE64`.
+Setting both forms, in the file or the environment, is a start-up error.
+
+**RS256 is deprecated** and will be refused in a future version; Atticus prints a warning at start-up while it is configured. See [Moving off RS256](#moving-off-rs256).
+
+**Which algorithm?** HS256 unless a separate party must verify tokens without being able to mint them; then ML-DSA-44 (post-quantum). Nix sends tokens through netrc, which ignores passwords of 4096 bytes or more: an ML-DSA-44 token stays under that with up to about 11 cache patterns, so prefer wildcards (`team-*`).
+
+`atticusd --mode check-config` accepts a configuration without a key (with or without `token-algorithm`), since the running server may take it from the environment; whatever is set is checked.
+With no key anywhere, the server itself stops with an error that lists the options.
+
+Key requirements:
+
+- An HS256 secret must be at least 12 bytes. A secret under 32 bytes, not counting trailing zero bytes, works with a warning, and will be refused in a future version: use 32 random bytes.
+- An RS256 key must have a 2048- to 4096-bit modulus and public exponent 65537; `atticusd` refuses to start with any other.
+
+Replacing the signing key invalidates every token signed with the old one, unless the old key stays as a `jwt.also-verify` entry (see [Accepting older keys](#accepting-older-keys)).
 
 ```toml
 [jwt]
 #token-bound-issuer = "some-issuer"
 #token-bound-audiences = ["some-audience"]
-
-[jwt.signing]
-token-hs256-secret-base64 = "…"
 ```
-
-`[jwt.signing]` takes exactly one of:
-
-| Key | Meaning |
-|---|---|
-| `token-hs256-secret-base64` | Base64 of an HMAC secret. Signs and verifies tokens. Recommended. |
-| `token-rs256-secret-base64` | Base64 of an RSA private key in PEM PKCS#1 form. Signs and verifies tokens. |
-| `token-rs256-pubkey-base64` | Base64 of an RSA public key in PEM PKCS#1 form. Verifies tokens only, so `atticusadm make-token` cannot sign with it. |
-
-Use HS256 with a secret of at least 32 random bytes:
-
-```console
-$ openssl rand -base64 32
-```
-
-HS256 with a 32-byte random secret keeps a margin of about 128 bits against a quantum attacker, while a large enough quantum computer breaks RSA outright.
-
-Use RS256 only if a separate party must verify tokens without being able to mint them: give that party only the public key, as `token-rs256-pubkey-base64`.
-Generate an RS256 key with:
-
-```console
-$ openssl genrsa -traditional 4096 | base64 -w0
-```
-
-If `[jwt.signing]` is absent, the key is read from the environment, trying `ATTICUS_SERVER_TOKEN_RS256_PUBKEY_BASE64`, then `ATTICUS_SERVER_TOKEN_RS256_SECRET_BASE64`, then `ATTICUS_SERVER_TOKEN_HS256_SECRET_BASE64`, and using the first one that is set.
-The `[jwt]` table itself can then be omitted.
-With no key anywhere, the server stops with an error that lists these options.
-
-Key requirements:
-
-- An RS256 key (`token-rs256-secret-base64` / `ATTICUS_SERVER_TOKEN_RS256_SECRET_BASE64`, or a public key for verification only) must have a 2048- to 4096-bit modulus and public exponent 65537; 3072 bits or more is recommended, and a key under 3072 bits works with a warning.
-- An HS256 secret (`token-hs256-secret-base64`) must be at least 12 bytes; use 32 random bytes. A secret under 32 bytes works with a warning.
-
-`atticusd` refuses to start with a key outside these limits; see [Rotating the RS256 signing key](#rotating-rekeying-the-rs256-signing-key).
-
-Replacing the key invalidates every token signed with the old one.
 
 `token-bound-issuer` and `token-bound-audiences` make the server require a matching `iss` claim, and an `aud` claim with one of the listed values.
 Changing anything in `[jwt]` can invalidate existing tokens.
 
-An old-style top-level `token-hs256-secret-base64` is an error that tells you to move it into `[jwt.signing]`.
+An old-style top-level `token-hs256-secret-base64`, outside `[jwt.signing]`, is an error that tells you to move it into `[jwt.signing]`.
 
-### Rotating (rekeying) the RS256 signing key
+## Accepting older keys
 
-Do this if `atticusd` refuses your RS256 key (too short, longer than 4096 bits, or an exponent other than 65537), or to replace a key.
+Besides the `[jwt.signing]` key, a server can accept the tokens of up to 4 more keys, so that you can switch keys without reissuing every token at once. Keep the old key here until its tokens are gone, then remove it and restart.
 
-1. Generate a new key: `openssl genrsa -traditional 4096 | base64 -w0`
-2. Set the output as `token-rs256-secret-base64` in `server.toml`, or as `ATTICUS_SERVER_TOKEN_RS256_SECRET_BASE64` in the environment (with the NixOS module, in the file given by `services.atticusd.environmentFile`). A verify-only server takes the public key: `openssl rsa -pubout` on the PEM, base64-encoded, as `token-rs256-pubkey-base64`.
-3. Restart `atticusd`.
-4. Every token signed with the old key is now invalid. Issue new ones with `atticusadm make-token` and give them to your clients (`atticus login`).
+```toml
+[jwt.signing]                     # the key that mints (or verifies only, if a public key)
+token-algorithm = "ml-dsa-44"
+token-pubkey-base64 = "…"
 
-An HS256 secret is rotated the same way, using `openssl rand -base64 32` and `token-hs256-secret-base64`.
+[[jwt.also-verify]]               # 0 to 4 extra keys, which only verify
+token-algorithm = "rs256"
+token-pubkey-base64 = "…"         # rs256 and ml-dsa-44: the public key only
+
+[[jwt.also-verify]]
+token-algorithm = "hs256"
+token-secret-base64 = "…"         # hs256: the secret, which is the verify key
+```
+
+| Key | Required | |
+|---|---|---|
+| `token-algorithm` | yes | `hs256`, `ml-dsa-44` or `rs256` |
+| `token-pubkey-base64` | for `rs256` and `ml-dsa-44` | the public key, in the formats of `[jwt.signing]`; a private key is refused |
+| `token-secret-base64` | for `hs256` only | the shared secret |
+
+A token is checked only against the keys of its own algorithm (and, for ML-DSA-44, its `kid`), the signing key first; at most 4 extra keys. The older `token-hs256-secret-base64`-style keys are not accepted here, and the same key may not appear twice.
+
+`atticusadm show-jwt-public-key` prints the entry for the key in `[jwt.signing]` (RS256 or ML-DSA-44): run it before you replace that key. `atticusadm generate-jwt-key --algorithm ml-dsa-44` prints one for each new key.
+
+Entries can also come from the environment, appended after the ones in the file (4 in all): set `ATTICUS_SERVER_TOKEN_ALSO_VERIFY_BASE64` to the base64 of a TOML document with one `also-verify` table per key, written like the `jwt.also-verify` tables above but named `also-verify`. Use it for HS256 secrets, which should not be in a world-readable file or the Nix store; it is as secret as the signing key:
+
+```sh
+printf '[[also-verify]]\ntoken-algorithm = "hs256"\ntoken-secret-base64 = "%s"\n' "$OLD_SECRET" | base64 -w0
+```
+
+## Moving off RS256
+
+These steps switch a server from RS256 to ML-DSA-44 (or HS256) without a flag day.
+
+**To ML-DSA-44** (the server can then be verify-only):
+
+1. **Upgrade** Atticus. The server keeps working on RS256 and prints the deprecation warning.
+2. **Get the current RS256 public key:** `atticusadm show-jwt-public-key` reads the running configuration and prints it as a ready `jwt.also-verify` entry (the part after the `# or, …` comment). Without atticusadm:
+   `printf %s "$ATTICUS_SERVER_TOKEN_RS256_SECRET_BASE64" | base64 -d | openssl pkey -pubout | base64 -w0`
+3. **Generate the new key** on the host that mints tokens:
+   ```sh
+   atticusadm generate-jwt-key --algorithm ml-dsa-44 --secret-file /root/atticus-jwt.env
+   ```
+   It writes the secret to that new file (mode 0600) and prints the public key as a `[jwt.signing]` block. Keep the file on the minting host. To use OpenSSL instead, see **JWT signing**.
+4. **Change the server config, in one step:**
+   - `[jwt.signing]`: `token-algorithm = "ml-dsa-44"` and `token-pubkey-base64 = "<new public key>"` (or the secret, if this server also mints);
+   - add a `jwt.also-verify` entry with `token-algorithm = "rs256"` and `token-pubkey-base64 = "<old RS256 public key>"`;
+   - **remove** the older `token-rs256-*` key from the file **and** `ATTICUS_SERVER_TOKEN_RS256_*` from the environment: an older key next to `token-algorithm` is a start-up error.
+5. **Restart, and check:** `atticusd --mode check-config` passes, the warning now names `jwt.also-verify` entry #1, and old tokens still work.
+6. **Reissue** every token with `atticusadm make-token` (with the variables of the file of step 3 in its environment), and redistribute them: clients run `atticus login` again, Nix hosts `atticus use` again. ML-DSA-44 tokens are about 3.6 KB; Nix ignores netrc passwords of 4096 bytes or more, so keep a Nix-facing token to about 11 cache patterns, or use wildcards.
+7. **Drop RS256:** delete the `jwt.also-verify` entry and restart. The warning is gone; any remaining RS256 token is now anonymous.
+
+**To HS256**, the same steps, except: generate the secret with `atticusadm generate-jwt-key --algorithm hs256 --secret-file …` (or `openssl rand -base64 32`); the server holds it, in the environment (`ATTICUS_SERVER_TOKEN_ALGORITHM=hs256`, `ATTICUS_SERVER_TOKEN_SECRET_BASE64=…`); the RS256 public key still goes in a `jwt.also-verify` entry in the file.
+
+**On NixOS** (ML-DSA-44, verify-only server):
+
+```nix
+services.atticusd = {
+  settings.jwt.signing = {
+    token-algorithm = "ml-dsa-44";
+    token-pubkey-base64 = "<new public key>";   # public: fine in the store
+  };
+  settings.jwt.also-verify = [
+    { token-algorithm = "rs256"; token-pubkey-base64 = "<old RS256 public key>"; }   # step 7: delete this element
+  ];
+  # environmentFile: delete the ATTICUS_SERVER_TOKEN_RS256_* line(s). A verify-only server
+  # with its public key in settings needs no environmentFile for it.
+};
+```
+
+`nixos-rebuild` runs the configuration check at build time; with `-L` its log shows the RS256 warning for the entry until step 7. To retire an old **HS256** secret instead, keep it out of the store: put `ATTICUS_SERVER_TOKEN_ALSO_VERIFY_BASE64=<base64 of the also-verify TOML>` in `environmentFile`.
+
+Upstream attic deployments follow the same steps: attic's `token-rs256-secret-base64` is the older key of step 4.
 
 ## Cache key encryption
 
@@ -493,9 +579,13 @@ See [Cache key encryption](Admin-Guide-Cache-Key-Encryption) for each key, the e
 |---|---|---|
 | `ATTICUS_SERVER_CONFIG_BASE64` | no `-f` is given | The whole `server.toml`, base64-encoded. |
 | `ATTICUS_SERVER_DATABASE_URL` | `[database] url` is not set | The database URL. |
-| `ATTICUS_SERVER_TOKEN_RS256_PUBKEY_BASE64` | `[jwt.signing]` is not set | As `token-rs256-pubkey-base64`. |
-| `ATTICUS_SERVER_TOKEN_RS256_SECRET_BASE64` | `[jwt.signing]` is not set | As `token-rs256-secret-base64`. |
-| `ATTICUS_SERVER_TOKEN_HS256_SECRET_BASE64` | `[jwt.signing]` is not set | As `token-hs256-secret-base64`. |
+| `ATTICUS_SERVER_TOKEN_ALGORITHM` | `token-algorithm` is not set | As `token-algorithm`: `hs256`, `ml-dsa-44` or `rs256`. See [JWT signing](#jwt-signing). |
+| `ATTICUS_SERVER_TOKEN_SECRET_BASE64` | `token-secret-base64` is not set | As `token-secret-base64`. |
+| `ATTICUS_SERVER_TOKEN_PUBKEY_BASE64` | `token-pubkey-base64` is not set | As `token-pubkey-base64`. |
+| `ATTICUS_SERVER_TOKEN_ALSO_VERIFY_BASE64` | always | The base64 of a TOML document of `also-verify` tables, appended to the `jwt.also-verify` entries. See [Accepting older keys](#accepting-older-keys). |
+| `ATTICUS_SERVER_TOKEN_RS256_PUBKEY_BASE64` | nothing of the `token-algorithm` form and no older key in `[jwt.signing]` is set | As `token-rs256-pubkey-base64`. Deprecated: RS256. |
+| `ATTICUS_SERVER_TOKEN_RS256_SECRET_BASE64` | as above | As `token-rs256-secret-base64`. Deprecated: RS256. |
+| `ATTICUS_SERVER_TOKEN_HS256_SECRET_BASE64` | as above | As `token-hs256-secret-base64`. |
 | `ATTICUS_SERVER_CACHE_KEK_BASE64` | `[cache-key-encryption]` sets no current KEK | The current cache key encryption key, base64. Setting the current KEK in two places is an error. See [Cache key encryption](Admin-Guide-Cache-Key-Encryption). |
 | `ATTICUS_SERVER_CACHE_KEK_FILE` | `[cache-key-encryption]` sets no current KEK | A file holding the current cache key encryption key. |
 | `ATTICUS_LOG_FORMAT` | always (`atticusd` only) | `text` (default) or `json`: the format of the log lines on stdout. See [Observability](Admin-Guide-Observability#log-format). |
@@ -503,7 +593,7 @@ See [Cache key encryption](Admin-Guide-Cache-Key-Encryption) for each key, the e
 
 An empty `TOKEN_*` or `CACHE_KEK_*` variable counts as unset; an empty `CONFIG_BASE64` or `DATABASE_URL` counts as set.
 
-Compatibility note: each `ATTICUS_SERVER_*` variable above, except the `CACHE_KEK_*` ones, which Attic did not have, also has a deprecated `ATTIC_SERVER_*` name from Attic.
+Compatibility note: each `ATTICUS_SERVER_*` variable above, except the `CACHE_KEK_*` ones and `TOKEN_ALGORITHM`, `TOKEN_SECRET_BASE64`, `TOKEN_PUBKEY_BASE64` and `TOKEN_ALSO_VERIFY_BASE64`, which Attic did not have, also has a deprecated `ATTIC_SERVER_*` name from Attic.
 The old name still works, with a warning on stderr, and is ignored (also with a warning) when the new one is set.
 See [Migrating from Attic](Migrating-from-Attic#server-environment-variables).
 

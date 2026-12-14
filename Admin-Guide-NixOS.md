@@ -14,19 +14,41 @@ NixOS 26.05 is no longer tested.
 
 ## Generating the Credentials File
 
-Generate the HS256 JWT secret with the `openssl` utility:
+The server needs a JWT signing key, which goes in an environment file kept out of the Nix store.
+Generate an HS256 secret with `atticusadm`:
 
 ```bash
-nix run nixpkgs#openssl -- rand -base64 32
+nix shell github:matteo-pacini/atticus#atticus-server -c atticusadm generate-jwt-key --algorithm hs256 --secret-file atticusd.env
 ```
 
-Create a file on the server containing the following contents:
+It creates the file, with mode 0600, with one line per variable (it never overwrites an existing file):
 
 ```
-ATTICUS_SERVER_TOKEN_HS256_SECRET_BASE64="output from above"
+ATTICUS_SERVER_TOKEN_ALGORITHM=hs256
+ATTICUS_SERVER_TOKEN_SECRET_BASE64=…
 ```
 
-To use RS256 instead, which only makes sense if a separate party must verify tokens without being able to mint them, generate a key with `nix run nixpkgs#openssl -- genrsa -traditional 4096 | base64 -w0` and set `ATTICUS_SERVER_TOKEN_RS256_SECRET_BASE64` instead.
+Without atticusadm, run `nix run nixpkgs#openssl -- rand -base64 32` and write these two lines yourself, with its output as the secret: any 32 random bytes are an HS256 secret or an ML-DSA-44 seed.
+
+`environmentFile` holds the JWT key: `ATTICUS_SERVER_TOKEN_ALGORITHM` (`hs256`, `ml-dsa-44`, or the deprecated `rs256`) plus `ATTICUS_SERVER_TOKEN_SECRET_BASE64`, or, for a server that only verifies tokens, `ATTICUS_SERVER_TOKEN_PUBKEY_BASE64`.
+The older `ATTICUS_SERVER_TOKEN_HS256_SECRET_BASE64`, `ATTICUS_SERVER_TOKEN_RS256_SECRET_BASE64` and `ATTICUS_SERVER_TOKEN_RS256_PUBKEY_BASE64` (the RS256 ones deprecated) still work, but not together with these; see [Environment variables](Admin-Guide-Configuration#environment-variables).
+
+With `--algorithm ml-dsa-44`, `generate-jwt-key` also prints the public key, for servers that only verify tokens.
+A public key is no secret, so a verify-only server can put it in `settings` instead, and then needs no `environmentFile` for it:
+
+```nix
+services.atticusd.settings.jwt.signing = {
+  token-algorithm = "ml-dsa-44";
+  token-pubkey-base64 = "…";
+};
+```
+
+RS256 is deprecated: the build-time configuration check prints its deprecation warning (visible with `nix build -L`) when `settings` name RS256.
+To move an RS256 deployment to ML-DSA-44 or HS256 without reissuing every token at once, see [Moving off RS256](Admin-Guide-Configuration#moving-off-rs256).
+
+To keep accepting the tokens of an older key after switching, add it to `settings.jwt.also-verify` if it is a public key (`rs256`, `ml-dsa-44`); it renders as a `jwt.also-verify` table.
+An old HS256 secret goes in `environmentFile` instead, as `ATTICUS_SERVER_TOKEN_ALSO_VERIFY_BASE64`, the base64 of a TOML document of `also-verify` tables.
+At most 4 in all.
 See [JWT signing](Admin-Guide-Configuration#jwt-signing).
 
 Ensure the file is only accessible by root, and keep it out of the Nix store: the module refuses an `environmentFile` that is a store path.

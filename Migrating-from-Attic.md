@@ -71,6 +71,8 @@ For `CONFIG_BASE64` and `DATABASE_URL`, an empty value counts as set.
 
 The JWT signing key is taken from the configuration file first.
 If the file does not configure one, the environment is tried in this order: RS256 public key, RS256 secret, HS256 secret.
+This order applies to these older variables only, and only when nothing of the `token-algorithm` form is set, in the file or the environment (`ATTICUS_SERVER_TOKEN_ALGORITHM` and the like, which have no `ATTIC_SERVER_*` names); mixing the two forms is an error.
+See [JWT signing](Admin-Guide-Configuration#jwt-signing).
 Old and new names are resolved per variable before this order applies.
 For example, with `ATTICUS_SERVER_TOKEN_HS256_SECRET_BASE64` and `ATTIC_SERVER_TOKEN_RS256_SECRET_BASE64` both set, the server uses the RS256 secret from the old name and warns about it.
 Variables after the first one found are not read, so they produce no warning.
@@ -83,6 +85,9 @@ warning: ignoring ATTIC_SERVER_DATABASE_URL because ATTICUS_SERVER_DATABASE_URL 
 ```
 
 The configuration file warnings have the same wording, with the full file paths in place of the variable names.
+
+Attic deployments usually sign tokens with RS256, which Atticus deprecates: it prints a warning at every start while RS256 is configured.
+To switch without reissuing every token at once, see [Moving off RS256](Admin-Guide-Configuration#moving-off-rs256).
 
 ## Build-time distributor
 

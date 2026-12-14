@@ -25,12 +25,13 @@ Back up the database before switching if you may want to go back.
   The server offers it too on TLS connections to PostgreSQL.
 - The main TLS library is updated to fix several security advisories.
 - The client trusts the same CA bundle as Nix when `NIX_SSL_CERT_FILE` is set, and refuses to connect if that bundle is unusable rather than falling back to the system store.
-- **JWT key policy.** Atticus refuses RS256 signing keys outside 2048-4096 bits or with a public exponent other than 65537, and HS256 secrets shorter than 12 bytes; it warns about RS256 keys under 3072 bits and HS256 secrets under 32 bytes.
-  Upstream attic accepts any of these.
+- **Tokens.** HS256 by default; RS256 as in Attic, but deprecated (a start-up warning now, refusal in a later version); additionally post-quantum ML-DSA-44 (RFC 9964), for setups in which a separate party must verify tokens without being able to mint them.
+  The algorithm is configured with `token-algorithm`; Attic's `token-*-base64` keys still work.
+  Several verification keys can be accepted at once (`jwt.also-verify` entries), for gradual key rotation, such as moving off RS256.
+  `atticusadm generate-jwt-key` makes HS256 and ML-DSA-44 keys, and `atticusadm show-jwt-public-key` prints the public key of a configured key.
+  Atticus refuses RS256 keys outside 2048-4096 bits or with a public exponent other than 65537, and HS256 secrets shorter than 12 bytes, and warns about HS256 secrets under 32 bytes; upstream attic accepts any of these.
   The limits follow the JWT library Atticus uses, a pure-Rust build without the RSA timing issue (RUSTSEC-2023-0071) in older versions, and they make a weak key fail at startup with instructions instead of at request time.
-  See [JWT signing](Admin-Guide-Configuration#jwt-signing).
-- HS256 with a 32-byte random secret is the recommended token-signing algorithm, and the first-run setup generates one instead of an RSA key: unlike RSA, it keeps a comfortable margin against quantum attacks.
-  RS256 is still supported, for setups in which a separate party must verify tokens without being able to mint them.
+  See [JWT signing](Admin-Guide-Configuration#jwt-signing) and [Moving off RS256](Admin-Guide-Configuration#moving-off-rs256).
 - Cache signing keys are kept out of debug output and wiped from memory when no longer needed.
 - **Cache signing keys can be encrypted at rest**, under a 256-bit key encryption key set in a `[cache-key-encryption]` table, the variables `ATTICUS_SERVER_CACHE_KEK_BASE64` / `ATTICUS_SERVER_CACHE_KEK_FILE` or the systemd credentials `atticus-cache-kek` / `atticus-cache-kek-previous-*`.
   With one configured, the server encrypts every key it creates or regenerates, and `atticusadm cache-keys` encrypts existing keys, rotates the key encryption key and can go back to unencrypted keys.
