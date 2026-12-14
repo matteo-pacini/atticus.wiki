@@ -142,7 +142,7 @@ See [Observability](Admin-Guide-Observability#log-format).
   In Attic, any change, such as `--public`, reset a custom retention period to the global default.
 - `atticus login` and `atticus use` can no longer leave the netrc file empty.
 - **`atticus use` keeps the rest of your Nix netrc.** It edits `~/.config/nix/netrc` in place, preserving other entries, comments and `macdef` macros: it only sets the password for the cache's host, or adds an entry for it before `default`.
-  The file is replaced atomically, and a symlinked netrc stays a symlink.
+  The file is replaced atomically, a symlinked netrc stays a symlink, and a read-only netrc is left alone with an error.
   In Attic, `attic use` rewrote the whole netrc from what it understood: it rejected comments before the first entry, turned comments and `macdef` macros into credentials, could move `default` in front of other entries, and turned a stray `machine` keyword into `default`.
   Nothing needs doing; if `attic use` changed your netrc before, check it once for entries it may have altered.
 - **A stable default server.** With several servers in the client configuration and no `default-server`, a cache named without its server (`atticus push mycache …`) goes to the first server by name every time, and `atticus` warns that `default-server` should be set; a future version will make this an error.
@@ -192,7 +192,7 @@ Upstream attic accepts Nix 2.24.
 Every maintained NixOS release ships Nix 2.34 or newer.
 Atticus is tested against 2.34 and against the Nix of nixpkgs-unstable (2.35).
 
-**Minimum supported Rust version: 1.99.** Atticus's MSRV follows the rustc of the current stable NixOS release, nixos-26.11 (rustc 1.99).
+**Minimum supported Rust version: 1.99.** Atticus builds with the Rust toolchain of nixpkgs-unstable. The MSRV is never above that toolchain's rustc and is raised only when the code needs a newer Rust. It is declared but not tested in CI.
 Building with an older toolchain fails early with a clear error, instead of with confusing compile errors.
 The flake's option to build with a custom Rust toolchain works, including for the static and cross-compiled packages.
 

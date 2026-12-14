@@ -28,6 +28,11 @@ Before the token is printed, it is recorded in the database's token registry: it
 
 If the token cannot be recorded (the database is unreachable, not initialised, or not migrated), `make-token` exits with an error and prints no token.
 
+Patterns may overlap: a token minted with `--pull '*' --push prod` can pull from every cache, and pull from and push to `prod`.
+Each pattern also gets the rights of every broader pattern that matches all of its caches, so the claims (and `list-tokens`) show `prod` with `r,w` and `*` with `r`.
+A broader pattern never gets a narrower one's rights.
+Patterns that overlap without one containing the other, such as `a*` and `*b`, are not combined: a cache matching both gets the rights of only one of them.
+
 - `--no-record` mints without touching the database, for example before the server has ever run, or on a machine that only has the signing key.
   It prints a warning on stderr.
   Such a token is not shown by `list-tokens` and cannot be revoked with `--jti`; revoke it with `--sub`, `--all`, or `--token -`.

@@ -180,6 +180,13 @@ atticus watch-store foo
 
 It accepts `--include-derivers`, `--include-outputs`, `--ignore-upstream-cache-filter` and `-j` too.
 It never pushes a new `.drv` file on its own account, so for `watch-store` `--include-outputs` only has an effect together with `--include-derivers`.
+
+`watch-store` skips a queued path that is not a valid store path, such as a path that was deleted, or one whose build failed after its lock file was removed.
+A failed upload of one path is printed and does not stop it.
+An error that ends its push session, such as a failure to reach the server or a rejected token when it asks which paths the cache is missing, stops it with that error and a non-zero exit code, so a service manager can restart it.
+On Ctrl-C it finishes uploading the paths it has already queued, then exits.
+It exits non-zero if an upload failed during the run and that path was not uploaded later.
+Press Ctrl-C again to stop it without waiting for those uploads; it then exits non-zero.
 The [`atticus` CLI reference](CLI-atticus) lists every command and flag.
 
 ## Pinning paths
