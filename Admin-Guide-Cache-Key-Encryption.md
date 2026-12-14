@@ -2,6 +2,12 @@ Every cache has a signing key, which the server keeps in the database and uses t
 Atticus can store these keys encrypted, under a key encryption key (KEK) that is kept outside the database.
 Without a KEK, the keys are stored unencrypted, as in Attic.
 
+Clients that ran `atticus use` trust a cache's public key, so whoever holds its signing key can sign store paths that those clients will install.
+
+**What encryption protects:** database dumps and backups, read access to the database (DBAs, read-only credentials, replicas, managed-database providers), and database traffic, for data written after you encrypt the keys and scrub the old values (see **Old values on disk** below).
+
+**What it does not protect:** a compromised atticusd host or process, which holds the KEK, and anyone with write access to the database, who can change what the server signs.
+
 ## Configuring the key
 
 A KEK is the standard base64 encoding of exactly 32 random bytes.
@@ -9,10 +15,15 @@ Surrounding whitespace and a trailing newline are ignored; anything else is an e
 Generate one with:
 
 ```console
-$ openssl rand -base64 32 > /run/keys/atticus-cache-kek
+$ (umask 077; openssl rand -base64 32 > /run/keys/atticus-cache-kek)
 ```
 
 Keep the KEK apart from the database and its backups: whoever has both can decrypt the keys.
+Without the KEK, the encrypted keys are lost, and every client that trusts a cache's public key needs a new one. So:
+
+- Back up each KEK, or escrow it, somewhere other than the database backups. A backup that holds both protects nothing.
+- Keep a retired KEK for as long as you keep database backups made while it was in use. Restoring such a backup needs it.
+- After a restore, run `atticusadm cache-keys status`. It names every key id the server does not know.
 
 The server knows one **current** KEK, which encrypts and decrypts, and any number of **previous** KEKs, which only decrypt.
 A server with only previous KEKs is decrypt-only: it reads encrypted keys and stores new keys unencrypted.
@@ -57,10 +68,83 @@ The table is strict: an unknown key is an error.
 It reads no key file and ignores the environment and credentials, so it works where the keys are not available, such as in a Nix build.
 The server reads and checks the keys themselves when it starts.
 
-On NixOS, keep the KEK out of `services.atticusd.settings`, which ends up in the Nix store.
-Instead, set `ATTICUS_SERVER_CACHE_KEK_BASE64` in the file named by `services.atticusd.environmentFile` (see [Deploying to NixOS](Admin-Guide-NixOS#generating-the-credentials-file)).
-systemd reads that file as root, whereas the service runs as a dynamic user, which could not read a separate key file owned by root.
-`atticusd-atticusadm` runs with the same environment file, so it sees the same KEK.
+## NixOS
+
+Point `services.atticusd.cacheKekFile` at the KEK.
+The module passes it to `atticd.service`, and to the `atticusd-atticusadm` wrapper, as the systemd credential `atticus-cache-kek`.
+systemd reads the file as root, so it can be owned by root with mode 0400, as secret managers create them.
+
+With agenix:
+
+```nix
+{ config, ... }:
+{
+  age.secrets.atticus-cache-kek.file = ./secrets/atticus-cache-kek.age;
+
+  services.atticusd.cacheKekFile = config.age.secrets.atticus-cache-kek.path;
+}
+```
+
+With sops-nix:
+
+```nix
+{ config, ... }:
+{
+  sops.secrets.atticus-cache-kek = { };
+
+  services.atticusd.cacheKekFile = config.sops.secrets.atticus-cache-kek.path;
+}
+```
+
+| Option | Meaning |
+|---|---|
+| `cacheKekFile` | The current KEK: encrypts and decrypts. An absolute path outside the Nix store, or `null` (the default). |
+| `previousCacheKekFiles` | Previous KEKs: decrypt only. A list of such paths. Each one is passed as the credential `atticus-cache-kek-previous-<index>`, counting from 0. |
+| `allowPlaintextKeys` | Keep the keys unencrypted and silence the warnings. Sets `cache-key-encryption.allow-plaintext`, so it has no effect with `configFile`. Default `false`. |
+
+`cacheKekFile = ./kek` is an evaluation error: a path literal would copy the KEK into the world-readable Nix store.
+Use a string such as `"/run/agenix/atticus-cache-kek"`.
+Keep the KEK out of `services.atticusd.settings` too, which ends up in the Nix store.
+Setting `ATTICUS_SERVER_CACHE_KEK_BASE64` in `services.atticusd.environmentFile` also works.
+
+While neither `cacheKekFile` nor a KEK in `settings` is set and `allowPlaintextKeys` is false, the module prints an evaluation warning: the keys are stored unencrypted, and a future version of atticusd will refuse them.
+
+On NixOS, run the admin commands as `atticusd-atticusadm cache-keys …`.
+The wrapper runs atticusadm in a transient unit with the same credentials as the server.
+
+## Other systems
+
+With systemd, prefer credentials:
+
+```ini
+[Service]
+LoadCredential=atticus-cache-kek:/etc/atticus/cache-kek
+LoadCredential=atticus-cache-kek-previous-1:/etc/atticus/cache-kek-2025
+```
+
+Give the unit that runs `atticusadm cache-keys` the same credentials, or the same configuration or environment.
+
+### Keeping the KEK off disk snapshots
+
+A KEK file on the same disk as an SQLite database ends up in the same snapshots and image backups.
+systemd can keep it encrypted at rest with `LoadCredentialEncrypted=` instead of `LoadCredential=`.
+Encrypt it with the TPM2 key, so that only this machine can decrypt it:
+
+```sh
+systemd-creds encrypt --with-key=tpm2 --name=atticus-cache-kek \
+  atticus-cache-kek /etc/credstore.encrypted/atticus-cache-kek
+shred -u atticus-cache-kek   # after backing it up elsewhere
+```
+
+```ini
+[Service]
+LoadCredentialEncrypted=atticus-cache-kek:/etc/credstore.encrypted/atticus-cache-kek
+```
+
+`--name` must equal the credential id.
+`--with-key=host+tpm2` also binds it to this installation; `--with-key=host` alone uses a key stored in `/var/lib/systemd/credential.secret`, which is on the same disk and so does not help against disk snapshots.
+The server sees the decrypted key under `$CREDENTIALS_DIRECTORY` as usual.
+The NixOS module does not expose `LoadCredentialEncrypted=`.
 
 ## What the server does
 
@@ -117,13 +201,16 @@ On SQLite the commands overwrite freed space and `VACUUM` the database at the en
 On PostgreSQL, run `VACUUM FULL cache` afterwards.
 Neither database scrubs WAL archives, backups, snapshots or replicas made before the run.
 Treat any key that was ever in one of those as leaked.
+If they may have left your control, rotate the affected cache keys themselves (`atticus cache configure <cache> --regenerate-keypair`); clients then need the new public key (`atticus use` again).
 
 ### Enabling encryption
 
-1. Configure the new KEK as a *previous* key on every server and restart. Servers can now read encrypted keys and keep writing unencrypted ones.
-2. Make it the *current* key on every server and restart.
+1. Configure the new KEK as a *previous* key on every server (`previousCacheKekFiles` on NixOS) and restart. Servers can now read encrypted keys and keep writing unencrypted ones.
+2. Make it the *current* key on every server (`cacheKekFile`) and restart.
 3. Run `atticusadm cache-keys encrypt`.
-4. Run `atticusadm cache-keys status`. Once no live key is unencrypted, consider `require-encrypted = true`.
+4. Run `atticusadm cache-keys status`. Once no live key is unencrypted, scrub the old values (see **Old values on disk**) and consider [`require-encrypted`](#refusing-unencrypted-keys).
+
+With a single server, steps 1 and 2 can be done at once.
 
 ### Rotating the KEK
 
@@ -141,3 +228,15 @@ Do this before downgrading to a version without key encryption.
 3. Install the older version.
 
 `decrypt` refuses to run while a current KEK is configured, and prints these steps: while servers have a current KEK, they keep encrypting new and regenerated keys.
+
+## Refusing unencrypted keys
+
+```toml
+[cache-key-encryption]
+require-encrypted = true
+```
+
+With `require-encrypted`, the server refuses to start while a live cache has an unencrypted key, and it never uses an unencrypted key that appears later, for example one written into the database directly.
+It needs a current KEK.
+`atticusadm cache-keys status` suggests it once no live key is unencrypted.
+On NixOS, set it through `services.atticusd.settings.cache-key-encryption.require-encrypted`.

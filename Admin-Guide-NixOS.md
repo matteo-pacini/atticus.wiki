@@ -9,8 +9,7 @@ Atticus provides [a NixOS module](https://github.com/matteo-pacini/atticus/blob/
 
 Without them, the module uses SQLite at `/var/lib/atticd/server.db` and local storage in `/var/lib/atticd/storage`.
 
-The NixOS module and packages are tested on nixpkgs-unstable and on the current stable release, **NixOS 26.11**.
-NixOS 26.05 is no longer tested.
+The module and packages are built and tested against nixpkgs-unstable.
 
 ## Generating the Credentials File
 
@@ -51,12 +50,14 @@ An old HS256 secret goes in `environmentFile` instead, as `ATTICUS_SERVER_TOKEN_
 At most 4 in all.
 See [JWT signing](Admin-Guide-Configuration#jwt-signing).
 
-Ensure the file is only accessible by root, and keep it out of the Nix store: the module refuses an `environmentFile` that is a store path.
+Ensure the file is only accessible by root, and keep it out of the Nix store: the module refuses an `environmentFile` string that points into the Nix store, such as `"${inputs.secrets}/atticusd.env"`.
 Set `services.atticusd.environmentFile` to the file's quoted absolute path, such as `"/etc/atticusd.env"`.
 A Nix path literal such as `./atticusd.env` is deprecated and will be rejected in a future release: inside a flake, it points into the flake's copy in the world-readable Nix store.
-The file is loaded as the service's systemd `EnvironmentFile`, so it can also hold other variables, such as `ATTICUS_SERVER_DATABASE_URL` or `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` for S3.
+The module passes the value to the unit as a plain string, so nixpkgs does not copy a path literal into the store when it renders the unit, but a quoted string is the only safe form.
+Create the file outside the Nix store, by hand or with a secrets manager such as sops-nix or agenix.
+The file is loaded as the service's systemd `EnvironmentFile`, so it can also hold other variables, such as `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` for S3, or, with a `configFile` that sets no `database.url`, `ATTICUS_SERVER_DATABASE_URL` (with `settings`, the module always sets `database.url`, which takes precedence).
 See [Environment variables](Admin-Guide-Configuration#environment-variables).
-To encrypt the cache signing keys in the database, add `ATTICUS_SERVER_CACHE_KEK_BASE64` with the output of another `rand -base64 32`; see [Cache key encryption](Admin-Guide-Cache-Key-Encryption).
+To encrypt the cache signing keys in the database, use `services.atticusd.cacheKekFile` (see [Cache key encryption](#cache-key-encryption) below); setting `ATTICUS_SERVER_CACHE_KEK_BASE64` in this file also works.
 
 Put S3 keys in this file, not in `services.atticusd.settings.storage.credentials`: `settings` is written to the world-readable Nix store.
 On EC2, EKS or ECS you can leave the keys out and let the AWS SDK's [default credential chain](Admin-Guide-Configuration#s3-credentials) use the instance, pod or task role.
@@ -150,8 +151,82 @@ Other options of `services.atticusd`:
 | `package` | `pkgs.atticus-server` | The server package. |
 | `configFile` | generated from `settings` | Use an existing `server.toml` instead. |
 | `user`, `group` | `"atticd"` | The account the service runs as. |
+| `cacheKekFile` | `null` | The current cache key encryption key. See [Cache key encryption](#cache-key-encryption). |
+| `previousCacheKekFiles` | `[ ]` | Previous cache key encryption keys, which only decrypt. |
+| `allowPlaintextKeys` | `false` | Keep the cache signing keys unencrypted without a warning. |
+| `confinement.enable`, `confinement.extraReadOnlyPaths`, `confinement.extraReadWritePaths`, `restrictNetwork` | see [Confinement](#confinement) | Run the service in an empty root, and block non-loopback IP traffic. |
 
-With a PostgreSQL database on the same machine (a `postgresql://` URL naming `localhost`, `127.0.0.1` or `/run/postgresql`, with `services.postgresql.enable`), the service starts only after PostgreSQL has created its users and databases.
+With a PostgreSQL database on the same machine, the service starts only after PostgreSQL has created its users and databases.
+That is the case with `services.postgresql.enable` and a `postgresql://` or `postgres://` URL whose host is a socket directory (an absolute path), a loopback address (`localhost`, `127.0.0.0/8` or `::1`), or absent, which means the socket in `/var/run/postgresql`.
+A `hostaddr` or `host` query parameter counts as the host, in that order.
+
+### Cache key encryption
+
+To store the signing keys of caches encrypted, set `services.atticusd.cacheKekFile` to a key file from your secret manager; see [Cache key encryption](Admin-Guide-Cache-Key-Encryption#nixos).
+Until you do, or set `services.atticusd.allowPlaintextKeys = true`, the module warns at evaluation.
+
+### Recommended hardening
+
+```nix
+services.atticusd.confinement.enable = true;
+```
+
+- This is safe as is when `environmentFile` holds only secrets, such as the JWT secret: everything else is inferred from `settings`.
+- If `environmentFile` names files, add them to `services.atticusd.confinement.extraReadOnlyPaths`: `ATTICUS_SERVER_CACHE_KEK_FILE`, a socket directory in `PGHOST`, `GOOGLE_APPLICATION_CREDENTIALS`, and `AWS_*_FILE` variables such as `AWS_SHARED_CREDENTIALS_FILE` or `AWS_WEB_IDENTITY_TOKEN_FILE`.
+- If atticusd exports to a remote OTLP endpoint set outside `settings` and `systemd.services.atticd.environment` (for example in `environmentFile`), set `services.atticusd.restrictNetwork = false`.
+- Confinement is off by default in this release. The default is planned to flip to on in a later release.
+
+### Confinement
+
+With `services.atticusd.confinement.enable = true`, `atticd.service` and `atticusd-atticusadm` run in an otherwise empty root and see only what their configuration needs:
+
+- the Nix store, read-only;
+- the state directory `/var/lib/atticd`;
+- for `local` storage, its directory, read-write, wherever it is (also on its own filesystem; the unit waits for that mount);
+- for SQLite, the database file's directory, read-write;
+- for PostgreSQL over a socket, the socket directory (`?host=/run/postgresql`, or `/var/run/postgresql` for a host-less URL);
+- files that `settings` names: GCS `credentials-file`, Azure `account-key-file` / `client-secret-file` / `federated-token-file`, `cache-key-encryption.kek-file` and `previous-kek-files`, and `sslrootcert` / `sslcert` / `sslkey` in a PostgreSQL URL;
+- for DNS and TLS: `/etc/resolv.conf`, `/etc/hosts`, `/etc/nsswitch.conf`, `/etc/ssl/certs/ca-certificates.crt` and nscd's socket (`/run/nscd`, seen at `/var/run/nscd`, where glibc looks).
+
+Nothing else is visible: not `/home`, `/root`, `/srv`, `/mnt`, other disks, or the rest of `/etc`. `cacheKekFile` and `environmentFile` keep working, because systemd reads them for the unit.
+
+The paths are inferred from `services.atticusd.settings`. With `configFile`, list what the file needs in the options below.
+
+**When you enable it:**
+
+- `ReadWritePaths` that you set on `systemd.services.atticd.serviceConfig` keep working: the module binds them into the root. `ReadOnlyPaths` and `InaccessiblePaths` there have no effect (the module warns). List paths atticusd must read in `services.atticusd.confinement.extraReadOnlyPaths`.
+- Each path is bound when atticd starts:
+  - A file replaced by a rename while atticd runs (e.g. a rotated Azure `federated-token-file`) keeps its old contents for atticd: restart atticd after a rotation, or add the file's directory to `extraReadOnlyPaths`.
+  - Storage remounted outside systemd (`zfs unmount`/`mount`, autofs, a manual `umount`) needs an atticd restart.
+  - A PostgreSQL socket directory from a container or another service, rather than the local `services.postgresql`, needs an atticd restart when that service recreates it.
+- The module does not see a database URL in `ATTICUS_SERVER_DATABASE_URL`, which atticusd uses only with a `configFile` that sets no `database.url`, nor an OTLP endpoint or OTLP certificate files that are not in `systemd.services.atticd.environment`: add their paths to `extraReadOnlyPaths`, and set `restrictNetwork = false` if they are remote.
+- If you pass file paths through `environmentFile`, such as `ATTICUS_SERVER_CACHE_KEK_FILE`, `GOOGLE_APPLICATION_CREDENTIALS`, `AWS_SHARED_CREDENTIALS_FILE` or `AWS_WEB_IDENTITY_TOKEN_FILE`, add them to `services.atticusd.confinement.extraReadOnlyPaths`. The module cannot see them. A missing KEK file stops atticusd at startup; a missing GCS or AWS credentials file fails the first storage request.
+
+`atticusd-atticusadm` also sees the directory you run it from (with symlinks resolved), read-only, unless that is `/` or contains or lies inside one of the paths above. File arguments must be inside that directory.
+
+So that nscd stays reachable across its restarts, the module sets `RuntimeDirectoryPreserve=yes` on `nscd.service` (with `mkDefault`) while confinement is on. A restart of a local PostgreSQL restarts atticd, which then sees the new socket.
+
+| Option | Default | Effect |
+|---|---|---|
+| `services.atticusd.confinement.enable` | `false` | The empty root described above. |
+| `services.atticusd.confinement.extraReadOnlyPaths` | `[ ]` | More absolute paths to show read-only. Each must exist when atticd starts. For other bind forms, use `systemd.services.atticd.serviceConfig.BindReadOnlyPaths`. |
+| `services.atticusd.confinement.extraReadWritePaths` | `[ ]` | More absolute paths that atticusd may write. atticd waits for their mounts. |
+| `services.atticusd.restrictNetwork` | see below | `IPAddressDeny=any` + `IPAddressAllow=localhost` on both units: no IP traffic to non-loopback addresses. Unix sockets, nscd's lookups and 127.0.0.0/8 / ::1 stay reachable. |
+
+### Network lockdown
+
+`services.atticusd.restrictNetwork` defaults to `true` only when confinement is enabled and everything the module can see is local:
+
+- `services.atticusd.confinement.enable` is set;
+- the configuration comes from `settings`;
+- storage is `local`;
+- the database is SQLite, or PostgreSQL over a socket or a loopback address;
+- any `OTEL_EXPORTER_OTLP_ENDPOINT` / `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` in `systemd.services.atticd.environment` is a loopback address;
+- `settings.listen` is a loopback address (in `127.0.0.0/8`, or `[::1]`), so clients reach atticusd through a reverse proxy on the same host.
+
+The filter applies to packets in both directions, so it stays off with the default `listen = "[::]:8080"`: replies to remote clients would be dropped. If you set it to `true` with a non-loopback `listen`, add your clients' networks to `systemd.services.atticd.serviceConfig.IPAddressAllow`.
+
+Set it to `false` if `environmentFile` sends atticusd somewhere else, for example with `PGHOST` or an OTLP endpoint. Set to `true` without confinement, it adds only the IP filter.
 
 ### Google Cloud Storage credentials
 

@@ -37,6 +37,7 @@ Back up the database before switching if you may want to go back.
   With one configured, the server encrypts every key it creates or regenerates, and `atticusadm cache-keys` encrypts existing keys, rotates the key encryption key and can go back to unencrypted keys.
   Upstream attic stores these keys only in plaintext in the database.
   Without a key encryption key, Atticus warns at startup that unencrypted keys will be refused in a future version.
+  The NixOS module adds `services.atticusd.cacheKekFile`, `previousCacheKekFiles` and `allowPlaintextKeys`, and passes the keys to the server and to `atticusd-atticusadm` as systemd credentials.
   See [Cache key encryption](Admin-Guide-Cache-Key-Encryption).
 - New tokens record when they were issued, in preparation for token revocation.
 - **Token registry and revocation.** `atticusadm make-token` gives each token a random `jti` and records it in the database (subject, permissions, issuer and audiences, times, an optional note), never the token itself, its signature or a hash of it.
@@ -170,6 +171,10 @@ The admin wrapper `atticusd-atticusadm` runs with the service's user and state d
 With a local PostgreSQL database, the server starts only once its database user and database exist, so the first boot no longer fails and restarts.
 Atticus warns that a Nix path literal for `environmentFile` (or the old `credentialsFile`) is deprecated, because inside a flake it points into the world-readable Nix store; Attic accepts it silently.
 Atticus also warns when S3 keys are set in `settings.storage.credentials`, which puts them in the world-readable Nix store, and points to `environmentFile`; a future release will refuse them.
+With one option, `confinement.enable`, the module runs atticusd and its admin wrapper in an empty root that shows only the Nix store, the state, storage and database paths, and the files DNS and TLS need; when everything is local and atticusd listens on loopback, it also blocks IP traffic to every non-loopback address.
+Upstream's module limits only what the service can write.
+Confinement is off by default for now, and planned to become the default.
+See [Confinement](Admin-Guide-NixOS#confinement).
 
 ## Platforms and building
 
