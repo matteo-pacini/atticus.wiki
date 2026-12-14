@@ -15,7 +15,7 @@ An existing configuration is never rewritten, so one created by an older version
 Other modes, and `atticusadm`, fail instead.
 
 The configuration written on the first run is created with mode 0600, because it holds the token-signing key.
-`atticusd` and `atticusadm` print a warning when they load a configuration file that holds a secret (a JWT signing secret, `secret_access_key`, or a database URL with a password, either in the userinfo as in `postgres://user:password@host/db` or as a query parameter as in `postgres://host/db?password=password`) and that other users can read.
+`atticusd` and `atticusadm` print a warning when they load a configuration file that holds a secret (a JWT signing secret such as `token-secret-base64`, an HS256 `token-secret-base64` in a `jwt.also-verify` entry, `secret_access_key`, `cache-key-encryption.kek-base64`, or a database URL with a password, either in the userinfo as in `postgres://user:password@host/db` or as a query parameter as in `postgres://host/db?password=password`) and that other users can read.
 They do not change the file. To fix it:
 
 ```console
